@@ -31,7 +31,6 @@
     {% if primary_media %}
       <div class="actions-row" style="gap:8px;">
         <a href="{% url 'observations:ai_annotated_image' pk=activity.id %}?download=1" class="primary">⬇ {% tr "Download AI Hazard Image" %}</a>
-        <a href="{% url 'observations:annotated_image' pk=activity.id %}?download=1" class="secondary">⬇ {% tr "Download YOLO Image" %}</a>
       </div>
     {% endif %}
   </div>
@@ -40,7 +39,6 @@
     <div class="anno-btn-group">
       <button type="button" class="anno-btn active" data-anno-view="compare">{% tr "Side-by-Side Compare" %}</button>
       <button type="button" class="anno-btn" data-anno-view="ai">{% tr "AI Hazard Annotated" %}</button>
-      <button type="button" class="anno-btn" data-anno-view="annotated">{% tr "YOLO Object Detection" %}</button>
       <button type="button" class="anno-btn" data-anno-view="original">{% tr "Original Image" %}</button>
     </div>
     <div class="anno-btn-group">
@@ -49,7 +47,6 @@
       <button type="button" class="anno-btn" data-anno-zoom="in">+</button>
       <button type="button" class="anno-btn" data-anno-zoom="reset">{% tr "Reset View" %}</button>
       <button type="button" id="anno-toggle-all" class="anno-btn active">{% tr "Show / Hide All" %}</button>
-      <button type="button" id="anno-toggle-rejected" class="anno-btn">{% tr "Show Rejected" %}</button>
     </div>
   </div>
 
@@ -68,16 +65,6 @@
       <div class="anno-viewport">
         <div id="anno-orig-zoom-stage" class="anno-zoom-stage">
           <img src="{{ original_image_url }}" alt="Original site photograph" class="anno-stage-img">
-        </div>
-      </div>
-    </div>
-
-    <div id="anno-pane-annotated">
-      <p class="anno-pane-title">{% tr "YOLO Object Detection" %} (<a href="{{ annotated_image_url }}" target="_blank" rel="noopener">JPEG</a>)</p>
-      <div class="anno-viewport">
-        <div id="anno-zoom-stage" class="anno-zoom-stage">
-          <img src="{{ original_image_url }}" alt="YOLO object detection annotated photograph" class="anno-stage-img">
-          <div id="anno-overlay-layer" class="anno-overlay-layer"></div>
         </div>
       </div>
     </div>

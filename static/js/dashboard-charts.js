@@ -13,6 +13,29 @@ document.addEventListener("DOMContentLoaded", () => {
     .then((resp) => resp.json())
     .then((data) => {
       const palette = ["#013d7d", "#0055b3", "#2997ff", "#1d6f42", "#b45309", "#c81e1e", "#475569"];
+      const pointValueLabelsPlugin = {
+        id: "pointValueLabels",
+        afterDatasetsDraw(chart) {
+          if (chart.config.type !== "line") return;
+          const { ctx } = chart;
+          const meta = chart.getDatasetMeta(0);
+          const dataset = chart.data.datasets[0];
+          if (!meta || !meta.data) return;
+          const suffix = chart.canvas.id === "chart-observation-quality" ? "%" : "";
+          ctx.save();
+          ctx.font = "600 11px system-ui, -apple-system, sans-serif";
+          ctx.fillStyle = "#0f172a";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          meta.data.forEach((pt, idx) => {
+            const val = dataset.data[idx];
+            if (val === null || val === undefined) return;
+            ctx.fillText(`${val}${suffix}`, pt.x, pt.y - 8);
+          });
+          ctx.restore();
+        },
+      };
+
       const chartSpecs = [
         ["chart-engineer-comparison", "bar", isAr ? "مقارنة نشاط المهندسين" : "Engineer Activity Comparison", data.engineer_comparison],
         ["chart-activity-timeline", "line", isAr ? "الخط الزمني للأنشطة" : "Engineer Activity Timeline", data.activity_timeline],
@@ -48,6 +71,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const options = {
           responsive: true,
           maintainAspectRatio: false,
+          layout: { padding: { top: 20, right: 16, bottom: 6, left: 10 } },
+          interaction: { mode: "index", intersect: false },
           plugins: {
             legend: { display: type === "pie" || type === "doughnut" },
           },
@@ -57,20 +82,25 @@ document.addEventListener("DOMContentLoaded", () => {
           options.scales = {
             y: {
               beginAtZero: true,
-              max: isQuality ? 100 : undefined,
-              suggestedMax: isQuality ? 100 : Math.max(5, maxVal + 1),
+              max: isQuality ? 105 : undefined,
+              suggestedMax: isQuality ? 105 : Math.max(5, maxVal + 2),
               ticks: {
                 precision: 0,
               },
             },
             x: {
-              grid: { display: false },
+              offset: isLine,
+              grid: {
+                display: isLine,
+                color: "rgba(148, 163, 184, 0.15)",
+              },
             },
           };
         }
 
         new window.Chart(canvas, {
           type,
+          plugins: isLine ? [pointValueLabelsPlugin] : [],
           data: {
             labels: (type === "pie" || type === "doughnut") && maxVal === 0 ? [noDataLabel] : rawLabels,
             datasets: [
@@ -79,12 +109,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 data: chartDataValues,
                 backgroundColor: chartColors,
                 borderColor: "#013d7d",
-                borderWidth: isLine ? 2.5 : 1.5,
+                borderWidth: isLine ? 3 : 1.5,
                 tension: 0.25,
                 fill: isLine,
+                showLine: isLine,
                 spanGaps: isLine,
                 borderRadius: isBar ? 6 : 0,
-                pointRadius: isLine ? (rawValues.length <= 2 ? 6 : 3.5) : 0,
+                pointRadius: isLine ? 6 : 0,
                 pointHoverRadius: isLine ? 8 : 0,
                 pointBackgroundColor: isLine ? "#013d7d" : undefined,
                 pointBorderColor: isLine ? "#ffffff" : undefined,

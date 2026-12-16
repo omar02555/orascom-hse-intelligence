@@ -33,17 +33,19 @@ def build_individual_engineer_charts_data(engineer: CustomUser, lang: str = "en"
         .order_by("created_at")
     )
 
-    # 1. Daily activity submissions timeline (continuous local dates)
+    # 1. Daily activity submissions timeline (continuous local dates, min 7-day baseline)
     daily_counts_dt: Counter = Counter(timezone.localtime(act.created_at).date() for act in activities)
     if daily_counts_dt:
-        min_day = min(daily_counts_dt.keys())
         max_day = max(daily_counts_dt.keys())
+        min_day = min(min(daily_counts_dt.keys()), max_day - timedelta(days=6))
         all_days = [min_day + timedelta(days=i) for i in range((max_day - min_day).days + 1)]
         timeline_labels = [d.strftime("%Y-%m-%d") for d in all_days]
         timeline_values = [daily_counts_dt.get(d, 0) for d in all_days]
     else:
-        timeline_labels = []
-        timeline_values = []
+        today_local = timezone.localdate()
+        all_days = [today_local - timedelta(days=i) for i in range(6, -1, -1)]
+        timeline_labels = [d.strftime("%Y-%m-%d") for d in all_days]
+        timeline_values = [0 for _ in all_days]
 
     # 2. Activity type breakdown
     type_counts: Counter[str] = Counter(act.activity_type for act in activities)

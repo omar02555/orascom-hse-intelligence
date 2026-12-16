@@ -96,10 +96,13 @@ document.addEventListener("DOMContentLoaded", () => {
     setFormLocked(form, true);
     if (errorBox) errorBox.hidden = true;
     loaderBox.hidden = false;
+    const isStudyForm = Boolean(form && form.hasAttribute("data-study-form"));
     renderRealProgress({
-      percent: 0,
+      percent: isStudyForm ? null : 0,
       indeterminate_stage: true,
-      display_stage: isAr ? "جاري رفع الصورة وتجهيز التحليل..." : "Uploading photograph...",
+      display_stage: isStudyForm
+        ? (isAr ? "جاري تحليل نطاق الدراسة الهندسية والرسومات وإجراءات أوراسكوم..." : "Analyzing engineering scope, P&IDs & ORASCOM procedures...")
+        : (isAr ? "جاري رفع الصورة وتجهيز التحليل..." : "Uploading photograph..."),
     });
 
     try {
@@ -123,13 +126,27 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const payload = await resp.json();
       if (!resp.ok || !payload.ok) {
-        showError(payload.error || (isAr ? "تأكد من البيانات والصورة المرفوعة." : "Invalid upload or form data."));
+        showError(payload.error || (isAr ? "تأكد من البيانات المرفوعة." : "Invalid upload or form data."));
+        return;
+      }
+
+      if (payload.completed && payload.redirect_url) {
+        renderRealProgress({
+          percent: 100,
+          indeterminate_stage: false,
+          display_stage: isAr ? "اكتمل التحليل بنجاح" : "Completed successfully",
+        });
+        stopPolling();
+        loaderBox.hidden = true;
+        window.location.assign(payload.redirect_url);
         return;
       }
 
       pollProgress(payload.progress_url, payload.redirect_url);
     } catch (_err) {
-      showError(isAr ? "فشل إرسال الصورة للتحليل. تحقق من الاتصال وأعد المحاولة." : "Failed to submit photograph for analysis. Please retry.");
+      showError(isStudyForm
+        ? (isAr ? "تعذر إكمال توليد الدراسة الهندسية. يرجى إعادة المحاولة." : "Failed to generate engineering study. Please retry.")
+        : (isAr ? "فشل إرسال الصورة للتحليل. تحقق من الاتصال وأعد المحاولة." : "Failed to submit photograph for analysis. Please retry."));
     }
   };
 

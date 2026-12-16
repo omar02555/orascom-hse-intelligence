@@ -225,21 +225,21 @@ document.addEventListener("DOMContentLoaded", () => {
     btn.addEventListener("click", () => {
       const mode = btn.dataset.annoView;
       document.querySelectorAll("[data-anno-view]").forEach((b) => b.classList.toggle("active", b === btn));
-      if (!paneAnnotated || !paneOriginal) return;
+      if (!paneOriginal) return;
       if (mode === "annotated") {
-        paneAnnotated.hidden = false;
+        if (paneAnnotated) paneAnnotated.hidden = false;
         paneOriginal.hidden = true;
         if (paneAiAnnotated) paneAiAnnotated.hidden = true;
       } else if (mode === "original") {
-        paneAnnotated.hidden = true;
+        if (paneAnnotated) paneAnnotated.hidden = true;
         paneOriginal.hidden = false;
         if (paneAiAnnotated) paneAiAnnotated.hidden = true;
       } else if (mode === "ai") {
-        paneAnnotated.hidden = true;
+        if (paneAnnotated) paneAnnotated.hidden = true;
         paneOriginal.hidden = true;
         if (paneAiAnnotated) paneAiAnnotated.hidden = false;
       } else {
-        paneAnnotated.hidden = false;
+        if (paneAnnotated) paneAnnotated.hidden = false;
         paneOriginal.hidden = false;
         if (paneAiAnnotated) paneAiAnnotated.hidden = false;
       }

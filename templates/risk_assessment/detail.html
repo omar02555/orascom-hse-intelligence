@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load hse_i18n %}
+{% load hse_i18n static %}
 {% block title %}{{ assessment.title }} — {% tr "Risk Assessment" %}{% endblock %}
 
 {% block content %}
@@ -9,11 +9,16 @@
     <h1>{{ assessment.title }}</h1>
     <p class="muted">{{ assessment.purpose|default:"Purpose not specified" }}</p>
   </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;">
-    <a href="{% url 'risk_assessment:export_pdf' pk=assessment.id %}" class="primary">Download 21-Section PDF</a>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    <form method="post" action="{% url 'risk_assessment:regenerate' pk=assessment.id %}" data-analysis-form data-study-form style="margin:0;">
+      {% csrf_token %}
+      <button type="submit" class="primary">Re-Run AI Engineering Study</button>
+    </form>
+    <a href="{% url 'risk_assessment:export_pdf' pk=assessment.id %}" class="secondary">Download 21-Section PDF</a>
     <a href="{% url 'risk_assessment:export_excel' pk=assessment.id %}" class="secondary">Export Excel</a>
   </div>
 </div>
+{% include "observations/partials/analysis_loader.html" %}
 
 <div class="grid-2">
   <div class="card">
@@ -111,4 +116,8 @@
     </table>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{% static 'js/analysis-loader.js' %}" defer></script>
 {% endblock %}

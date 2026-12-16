@@ -54,7 +54,7 @@ def hazid_index_view(request):
         )
         save_supporting_documents(request, study_type="HAZID", study_id=study.id)
         matrix_choice = request.POST.get("matrix_choice", "6x6").strip()
-        launch_autonomous_study_thread(study_type="HAZID", study_obj=study, matrix_choice=matrix_choice)
+        launch_res = launch_autonomous_study_thread(study_type="HAZID", study_obj=study, matrix_choice=matrix_choice)
         log_audit_event(
             action="HAZID_STUDY_CREATED",
             actor=request.user,
@@ -63,12 +63,18 @@ def hazid_index_view(request):
             request=request,
         )
         if is_ajax:
+            if launch_res["error"]:
+                return JsonResponse({"ok": False, "error": launch_res["error"]}, status=502)
             return JsonResponse({
                 "ok": True,
+                "completed": launch_res["completed"],
                 "progress_url": reverse("hazid:progress", kwargs={"pk": study.id}),
                 "redirect_url": reverse("hazid:detail", kwargs={"pk": study.id}),
             })
-        messages.success(request, f"Autonomous HAZID study '{study.title}' launched.")
+        if launch_res["error"]:
+            messages.error(request, f"HAZID generation notice: {launch_res['error']}")
+        else:
+            messages.success(request, f"Autonomous HAZID study '{study.title}' generated.")
         return redirect("hazid:detail", pk=study.id)
 
     return render(
@@ -87,9 +93,33 @@ def hazid_progress_view(request, pk):
     if not request.user.is_hse_manager and study.owner_id != request.user.id:
         return HttpResponseForbidden("Access denied.")
     return study_progress_json_response(
-        study.generation_progress_key,
+        study,
         reverse("hazid:detail", kwargs={"pk": study.id}),
     )
+
+
+@login_required
+@require_POST
+def hazid_regenerate_view(request, pk):
+    study = get_object_or_404(HazidStudy, pk=pk)
+    if not request.user.is_hse_manager and study.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
+    launch_res = launch_autonomous_study_thread(study_type="HAZID", study_obj=study, matrix_choice="6x6")
+    if is_ajax:
+        if launch_res["error"]:
+            return JsonResponse({"ok": False, "error": launch_res["error"]}, status=502)
+        return JsonResponse({
+            "ok": True,
+            "completed": launch_res["completed"],
+            "progress_url": reverse("hazid:progress", kwargs={"pk": study.id}),
+            "redirect_url": reverse("hazid:detail", kwargs={"pk": study.id}),
+        })
+    if launch_res["error"]:
+        messages.error(request, f"Re-run failed: {launch_res['error']}")
+    else:
+        messages.success(request, "AI HAZID study regenerated.")
+    return redirect("hazid:detail", pk=study.id)
 
 
 @login_required

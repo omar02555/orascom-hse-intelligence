@@ -511,6 +511,10 @@ class GeminiHydrogenClient:
             max_output_tokens=self.settings.max_output_tokens,
         )
 
+    @classmethod
+    def from_settings(cls, settings: GeminiClientSettings | None = None) -> GeminiHydrogenClient:
+        return cls(settings=settings)
+
     def _candidate_models(self) -> list[str]:
         candidates = [self.settings.model_id, *self.settings.live_failover_models]
         seen: set[str] = set()

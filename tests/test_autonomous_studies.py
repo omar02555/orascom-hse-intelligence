@@ -257,3 +257,51 @@ def test_autonomous_hazid_hazop_ra_pipelines_and_21_section_pdfs(client):
     first_h.refresh_from_db()
     assert first_h.action_party == "Process Safety Lead"
     assert first_h.review_status == "REVIEWED"
+
+    # 6. GeminiHydrogenClient.from_settings(), resilient schema normalization, extra_scripts, & regenerate endpoint
+    from apps.ai_analysis.client import GeminiHydrogenClient
+
+    gh_client = GeminiHydrogenClient.from_settings()
+    assert gh_client.settings.model_id == "gemini-4-hydrogen"
+
+    resilient_ra = RiskAssessmentOutputSchema.model_validate({
+        "executive_summary": "Short",
+        "conclusions": "Done",
+        "scenarios": [
+            {
+                "risk_ref_no": "R-01",
+                "activity_step": "Welding pipe tie-in",
+                "potential_hazard": "Spark ignition near hydrocarbon line",
+                "who_might_be_harmed": "Welders",
+                "causes": [],
+                "consequences": "Fire/explosion",
+                "existing_controls": "",
+                "proposed_controls_with_standards": [],
+                "initial_likelihood": 99,
+                "initial_severity": 0,
+                "residual_likelihood": 2,
+                "residual_severity": 5,
+                "action_party": "",
+                "evidence_classification": "UNKNOWN_CLASS",
+            }
+        ],
+    })
+    assert len(resilient_ra.scenarios) == 1
+    assert resilient_ra.scenarios[0].initial_likelihood == 6
+    assert resilient_ra.scenarios[0].initial_severity == 1
+    assert UNVERIFIED_CONTROL_TEXT in resilient_ra.scenarios[0].existing_controls
+    assert resilient_ra.scenarios[0].evidence_classification == "AI_ENGINEERING_INFERENCE"
+
+    # Script loading verified on all 3 index & detail pages
+    assert "analysis-loader.js" in ra_page
+    assert "analysis-loader.js" in hazid_page
+    hzop_page = client.get(reverse("hazop:index")).content.decode()
+    assert "analysis-loader.js" in hzop_page
+
+    # Re-Run endpoint works cleanly
+    regen_resp = client.post(
+        reverse("risk_assessment:regenerate", kwargs={"pk": ra.id}),
+        headers={"X-Requested-With": "XMLHttpRequest"},
+    )
+    assert regen_resp.status_code == 200
+    assert regen_resp.json()["ok"] is True

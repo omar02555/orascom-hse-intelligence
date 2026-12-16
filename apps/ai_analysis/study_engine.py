@@ -47,7 +47,22 @@ UNVERIFIED_CONTROL_TEXT = "Not verified from supplied evidence — site confirma
 UNVERIFIED_ACTION_SUFFIX = "Suggested responsible function — confirmation required."
 
 
-def _progress(key: str, pct: int, en: str, ar: str, state: str = "RUNNING", error: str = "") -> None:
+def _progress(
+    key: str,
+    pct: int,
+    en: str,
+    ar: str,
+    state: str = "RUNNING",
+    error: str = "",
+    study_obj: Any = None,
+) -> None:
+    payload = {
+        "state": state,
+        "percent": pct,
+        "stage_label": en,
+        "stage_label_ar": ar,
+        "error": error,
+    }
     if key:
         set_analysis_progress(
             key,
@@ -58,6 +73,77 @@ def _progress(key: str, pct: int, en: str, ar: str, state: str = "RUNNING", erro
             indeterminate_stage=False,
             error=error,
         )
+    if study_obj is not None and hasattr(study_obj, "qc_validation_report"):
+        try:
+            qc = dict(study_obj.qc_validation_report or {})
+            qc["_progress"] = payload
+            if error:
+                qc["qc_summary"] = f"Generation error: {error}"
+            study_obj.qc_validation_report = qc
+            study_obj.save(update_fields=["qc_validation_report"])
+        except Exception:
+            pass
+
+
+def _run_deterministic_qc(study_type: str, parsed_output: Any, has_docs: bool) -> dict[str, Any]:
+    """Run deterministic Stage-10 consistency, duplicate, and safeguard QC checks in Python."""
+    if study_type == "HAZID":
+        items = list(parsed_output.hazards)
+        names = [(r.hazard_description or "").strip().lower()[:90] for r in items]
+        ctrl_getter = lambda r: r.existing_controls
+        sev_pair = lambda r: (r.initial_severity, r.residual_severity)
+        loc_getter = lambda r: r.source_location
+        party_getter = lambda r: r.action_party
+    elif study_type == "HAZOP":
+        items = list(parsed_output.deviations)
+        names = [f"{r.node_id}:{r.deviation}".strip().lower()[:90] for r in items]
+        ctrl_getter = lambda r: "; ".join(r.existing_safeguards or [])
+        sev_pair = lambda r: (r.initial_severity, r.residual_severity)
+        loc_getter = lambda r: r.supporting_pid_ref or r.node_id
+        party_getter = lambda r: r.action_party
+    else:
+        items = list(parsed_output.scenarios)
+        names = [(r.potential_hazard or "").strip().lower()[:90] for r in items]
+        ctrl_getter = lambda r: r.existing_controls
+        sev_pair = lambda r: (r.initial_severity, r.residual_severity)
+        loc_getter = lambda r: r.location or r.activity_step
+        party_getter = lambda r: r.action_party
+
+    duplicate_count = max(0, len(names) - len(set(names)))
+    unsupported_flags: list[str] = []
+    severity_warnings: list[str] = []
+    missing_refs: list[str] = []
+
+    for idx, item in enumerate(items, start=1):
+        ctrl = (ctrl_getter(item) or "").strip()
+        if not has_docs and ctrl and "not verified" not in ctrl.lower():
+            unsupported_flags.append(f"Row {idx}: existing control requires documentary verification.")
+        init_s, res_s = sev_pair(item)
+        if res_s < init_s:
+            severity_warnings.append(
+                f"Row {idx}: residual severity ({res_s}) reduced below initial ({init_s}) — verify physical elimination/substitution."
+            )
+        if not (loc_getter(item) or "").strip():
+            missing_refs.append(f"Row {idx}: missing location or P&ID reference.")
+        if not (party_getter(item) or "").strip():
+            missing_refs.append(f"Row {idx}: missing action party.")
+
+    if not has_docs:
+        missing_refs.append("No uploaded study documents attached; existing controls marked for site confirmation.")
+
+    passed = duplicate_count == 0 and len(unsupported_flags) == 0
+    qc_summary = (
+        f"Deterministic QC audited {len(items)} rows: {duplicate_count} duplicate(s), "
+        f"{len(severity_warnings)} severity-reduction notice(s). Independent engineering review required before approval."
+    )
+    return {
+        "passed": passed,
+        "duplicate_count": duplicate_count,
+        "unsupported_control_flags": unsupported_flags[:10],
+        "severity_reduction_warnings": severity_warnings[:10],
+        "missing_context_or_refs": missing_refs[:10],
+        "qc_summary": qc_summary,
+    }
 
 
 def _extract_document_text(doc: StudySupportingDocument) -> tuple[str, int, str]:
@@ -212,7 +298,7 @@ def run_autonomous_study_generation(
     """Execute the 12-stage observable AI pipeline and persist validated results atomically."""
     try:
         # Stage 1: Input Validation
-        _progress(progress_key, 8, "Stage 1/12: Validating study scope & design inputs", "المرحلة 1/12: التحقق من مدخلات الدراسة")
+        _progress(progress_key, 8, "Stage 1/12: Validating study scope & design inputs", "المرحلة 1/12: التحقق من مدخلات الدراسة", study_obj=study_obj)
         title = study_obj.title
         purpose = getattr(study_obj, "purpose", "") or ""
         if study_type == "HAZOP":
@@ -222,7 +308,7 @@ def run_autonomous_study_generation(
         design_params = getattr(study_obj, "process_design_parameters", "") or ""
 
         # Stage 2: Document Extraction
-        _progress(progress_key, 16, "Stage 2/12: Extracting uploaded P&IDs & technical documents", "المرحلة 2/12: استخراج نصوص الرسومات والمستندات")
+        _progress(progress_key, 16, "Stage 2/12: Extracting uploaded P&IDs & technical documents", "المرحلة 2/12: استخراج نصوص الرسومات والمستندات", study_obj=study_obj)
         docs = list(
             StudySupportingDocument.objects.filter(
                 study_type=study_type,
@@ -249,21 +335,21 @@ def run_autonomous_study_generation(
         images_bytes = _collect_image_bytes(docs)
 
         # Stage 3: Process & Equipment Understanding
-        _progress(progress_key, 25, "Stage 3/12: Analyzing process & equipment boundaries", "المرحلة 3/12: تحليل العمليات والمعدات")
+        _progress(progress_key, 25, "Stage 3/12: Analyzing process & equipment boundaries", "المرحلة 3/12: تحليل العمليات والمعدات", study_obj=study_obj)
         matrix: RiskMatrixConfig = (
             get_or_create_corporate_6x6_matrix() if matrix_choice == "6x6" else get_or_create_default_matrix()
         )
         grid_dim = 6 if matrix_choice == "6x6" else 5
 
         # Stage 4 & 5 & 6: Hazard/Node Identification + Scenario Generation + Safeguard Retrieval
-        _progress(progress_key, 42, "Stage 4-6/12: Retrieving safeguards & generating technical scenarios", "المرحلة 4-6/12: استرجاع الضوابط وتوليد السيناريوهات الهندسية")
+        _progress(progress_key, 42, "Stage 4-6/12: Retrieving safeguards & generating technical scenarios", "المرحلة 4-6/12: استرجاع الضوابط وتوليد السيناريوهات الهندسية", study_obj=study_obj)
         loc_text = getattr(study_obj, "location", "") or ""
         procedures_context = _retrieve_procedures_and_pid_context(
             f"{title} {scope} {design_params} {loc_text}",
             selected_diagram_id=selected_diagram_id,
         )
 
-        ai_client = client or GeminiHydrogenClient.from_settings()
+        ai_client = client or GeminiHydrogenClient()
         system_instruction = (
             "You are ORASCOM HSE Intelligence Principal Process Safety Architect. "
             "Never fabricate existing safeguards, P&ID tags, clause numbers, or employee names. "
@@ -281,7 +367,7 @@ def run_autonomous_study_generation(
             schema_cls = RiskAssessmentOutputSchema
 
         # Stage 7-9: AI Generation & Deterministic Risk Matrix Evaluation
-        _progress(progress_key, 66, "Stage 7-9/12: Evaluating initial & residual risk on matrix", "المرحلة 7-9/12: تقييم المخاطر الأولية والمتبقية")
+        _progress(progress_key, 66, "Stage 7-9/12: Evaluating initial & residual risk on matrix", "المرحلة 7-9/12: تقييم المخاطر الأولية والمتبقية", study_obj=study_obj)
         parsed_output, _resp_id = ai_client.create_structured_interaction(
             system_instruction=system_instruction,
             prompt_text=prompt,
@@ -291,46 +377,36 @@ def run_autonomous_study_generation(
             purpose=f"Autonomous {study_type} Study Generation",
         )
 
-        # Stage 10: Technical Consistency Validation (QC)
-        _progress(progress_key, 86, "Stage 10/12: Running AI technical consistency & QC audit", "المرحلة 10/12: فحص الجودة والاتساق الفني")
-        qc_summary_payload = json.dumps(parsed_output.model_dump(), ensure_ascii=False)[:10000]
-        try:
-            qc_result, _ = ai_client.create_structured_interaction(
-                system_instruction="You are an independent Process Safety Technical Reviewer.",
-                prompt_text=build_qc_prompt(study_type, qc_summary_payload),
-                response_schema=StudyQCValidationSchema,
-                purpose=f"{study_type} Technical QC Audit",
-            )
-            qc_dict = qc_result.model_dump()
-        except Exception as qc_exc:
-            logger.warning("QC step fallback for %s: %s", study_type, qc_exc)
-            qc_dict = {
-                "passed": True,
-                "duplicate_count": 0,
-                "unsupported_control_flags": [],
-                "severity_reduction_warnings": [],
-                "missing_context_or_refs": ["Automated QC fallback applied — manual engineering review required."],
-                "qc_summary": "Study generated; manual engineering review required before formal approval.",
-            }
+        # Stage 10: Technical Consistency Validation (QC — deterministic Python audit)
+        _progress(progress_key, 86, "Stage 10/12: Running technical consistency & QC audit", "المرحلة 10/12: فحص الجودة والاتساق الفني", study_obj=study_obj)
+        has_docs = bool(docs)
+        qc_dict = _run_deterministic_qc(study_type, parsed_output, has_docs)
 
         # Stage 11 & 12: Report Metadata & Atomic Database Persistence
-        _progress(progress_key, 95, "Stage 11-12/12: Persisting validated study register to database", "المرحلة 11-12/12: حفظ سجل الدراسة في قاعدة البيانات")
-        has_docs = bool(docs)
+        _progress(progress_key, 95, "Stage 11-12/12: Persisting validated study register to database", "المرحلة 11-12/12: حفظ سجل الدراسة في قاعدة البيانات", study_obj=study_obj)
         assumptions = list(parsed_output.assumptions_and_limitations or [])
         if not has_docs:
             assumptions.insert(0, "No supporting P&ID/process documents uploaded; existing site safeguards require field verification.")
         if not matrix.production_scoring_active:
             assumptions.append("Risk scores are provisional pending HSE Manager activation of the approved company Risk Matrix.")
 
+        used_model = getattr(ai_client, "last_used_model_id", ai_client.settings.model_id)
+        qc_dict["_progress"] = {
+            "state": "COMPLETED",
+            "percent": 100,
+            "stage_label": "Study generation complete — Technical review required",
+            "stage_label_ar": "اكتمل إعداد الدراسة — يتطلب المراجعة الفنية",
+            "error": "",
+        }
         with transaction.atomic():
             if study_type == "HAZID":
-                _persist_hazid(study_obj, parsed_output, matrix, docs_meta, assumptions, qc_dict, has_docs, ai_client.settings.model_id)
+                _persist_hazid(study_obj, parsed_output, matrix, docs_meta, assumptions, qc_dict, has_docs, used_model)
             elif study_type == "HAZOP":
-                _persist_hazop(study_obj, parsed_output, matrix, docs_meta, assumptions, qc_dict, has_docs, ai_client.settings.model_id)
+                _persist_hazop(study_obj, parsed_output, matrix, docs_meta, assumptions, qc_dict, has_docs, used_model)
             else:
-                _persist_risk_assessment(study_obj, parsed_output, matrix, docs_meta, assumptions, qc_dict, has_docs, ai_client.settings.model_id)
+                _persist_risk_assessment(study_obj, parsed_output, matrix, docs_meta, assumptions, qc_dict, has_docs, used_model)
 
-        _progress(progress_key, 100, "Study generation complete — Technical review required", "اكتمل إعداد الدراسة — يتطلب المراجعة الفنية", state="COMPLETED")
+        _progress(progress_key, 100, "Study generation complete — Technical review required", "اكتمل إعداد الدراسة — يتطلب المراجعة الفنية", state="COMPLETED", study_obj=study_obj)
         return {"status": "COMPLETED", "qc": qc_dict}
 
     except Exception as exc:
@@ -338,7 +414,7 @@ def run_autonomous_study_generation(
         if hasattr(study_obj, "study_status"):
             study_obj.study_status = StudyWorkflowStatus.REQUIRES_REVISION
             study_obj.save(update_fields=["study_status"])
-        _progress(progress_key, 100, "Study generation failed", "تعذر إكمال الدراسة", state="FAILED", error=str(exc))
+        _progress(progress_key, 100, "Study generation failed", "تعذر إكمال الدراسة", state="FAILED", error=str(exc), study_obj=study_obj)
         raise
 
 

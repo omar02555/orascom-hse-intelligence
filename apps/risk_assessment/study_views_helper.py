@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import uuid
 from typing import Any
 
+from django.db import connections
 from django.http import JsonResponse
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import get_language
 
@@ -46,8 +47,9 @@ def launch_autonomous_study_thread(
     study_obj: Any,
     matrix_choice: str = "5x5",
     selected_diagram_id: str | None = None,
-    run_sync: bool = False,
-) -> str:
+    run_sync: bool | None = None,
+) -> dict[str, Any]:
+    """Run AI study synchronously on serverless or via background thread locally."""
     progress_key = f"study-{study_type.lower()}-{study_obj.id}-{uuid.uuid4().hex[:8]}"
     if hasattr(study_obj, "generation_progress_key"):
         study_obj.generation_progress_key = progress_key
@@ -62,35 +64,79 @@ def launch_autonomous_study_thread(
         state="RUNNING",
     )
 
-    def _runner():
-        try:
-            run_autonomous_study_generation(
-                study_type=study_type,
-                study_obj=study_obj,
-                progress_key=progress_key,
-                matrix_choice=matrix_choice,
-                selected_diagram_id=selected_diagram_id,
-            )
-        except Exception:
-            pass
+    if run_sync is None:
+        run_sync = bool(os.getenv("VERCEL"))
+
+    def _run_core() -> dict[str, Any]:
+        return run_autonomous_study_generation(
+            study_type=study_type,
+            study_obj=study_obj,
+            progress_key=progress_key,
+            matrix_choice=matrix_choice,
+            selected_diagram_id=selected_diagram_id,
+        )
 
     if run_sync:
-        _runner()
-    else:
-        t = threading.Thread(target=_runner, daemon=True)
-        t.start()
-    return progress_key
+        try:
+            _run_core()
+            return {"progress_key": progress_key, "completed": True, "error": ""}
+        except Exception as exc:
+            return {"progress_key": progress_key, "completed": False, "error": str(exc)}
+
+    def _runner():
+        try:
+            _run_core()
+        except Exception:
+            pass
+        finally:
+            connections.close_all()
+
+    t = threading.Thread(target=_runner, daemon=True)
+    t.start()
+    return {"progress_key": progress_key, "completed": False, "error": ""}
 
 
-def study_progress_json_response(progress_key: str, redirect_url: str) -> JsonResponse:
-    data = get_analysis_progress(progress_key) or {
-        "state": "RUNNING",
-        "percent": 5,
-        "indeterminate_stage": True,
-        "stage_label": "Initializing AI study pipeline...",
-        "stage_label_ar": "جاري بدء محرك الدراسات...",
-        "error": "",
-    }
+def study_progress_json_response(study_obj: Any, redirect_url: str) -> JsonResponse:
+    """Return real progress from cache, falling back safely to persisted DB progress & status."""
+    progress_key = getattr(study_obj, "generation_progress_key", "") or ""
+    data = get_analysis_progress(progress_key) if progress_key else None
+    if data is None:
+        qc = getattr(study_obj, "qc_validation_report", None) or {}
+        db_prog = qc.get("_progress")
+        if isinstance(db_prog, dict) and db_prog.get("state"):
+            data = db_prog
+        elif getattr(study_obj, "study_status", "") in (
+            StudyWorkflowStatus.GENERATED_REVIEW_REQUIRED,
+            StudyWorkflowStatus.UNDER_REVIEW,
+            StudyWorkflowStatus.APPROVED,
+        ):
+            data = {
+                "state": "COMPLETED",
+                "percent": 100,
+                "indeterminate_stage": False,
+                "stage_label": "Study generation complete",
+                "stage_label_ar": "اكتمل إعداد الدراسة",
+                "error": "",
+            }
+        elif getattr(study_obj, "study_status", "") == StudyWorkflowStatus.REQUIRES_REVISION:
+            data = {
+                "state": "FAILED",
+                "percent": 100,
+                "indeterminate_stage": False,
+                "stage_label": "Study generation failed",
+                "stage_label_ar": "تعذر إكمال الدراسة",
+                "error": qc.get("qc_summary", "Study generation failed. Please re-run."),
+            }
+        else:
+            data = {
+                "state": "RUNNING",
+                "percent": 15,
+                "indeterminate_stage": True,
+                "stage_label": "Analyzing engineering scope, P&IDs & procedures...",
+                "stage_label_ar": "جاري تحليل نطاق الدراسة والرسومات والإجراءات...",
+                "error": "",
+            }
+
     lang = (get_language() or "en").lower()
     display_stage = data.get("stage_label_ar") if lang.startswith("ar") else data.get("stage_label")
     return JsonResponse({

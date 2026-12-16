@@ -13,7 +13,7 @@
 <div class="grid-2">
   <div class="card">
     <h3>{% tr "Generate Complete HAZOP Study" %}</h3>
-    <form method="post" enctype="multipart/form-data" data-analysis-form>
+    <form method="post" enctype="multipart/form-data" data-analysis-form data-study-form>
       {% csrf_token %}
       <label class="form-field">Study Title *<input type="text" name="title" required minlength="3" placeholder="e.g. LPG Transfer Pipeline Tie-In &amp; Pumping System HAZOP"></label>
       <label class="form-field">Facility Type<input type="text" name="facility_type" placeholder="e.g. Operating LPG Storage &amp; Pumping Facility"></label>
@@ -58,6 +58,6 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}
+{% block extra_scripts %}
   <script src="{% static 'js/analysis-loader.js' %}" defer></script>
 {% endblock %}

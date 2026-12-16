@@ -52,7 +52,7 @@
         <button type="button" class="sector-chip" data-fill-location="{{ sec.location_value }}">{{ sec.label }}</button>
       {% endfor %}
     </div>
-    <form method="post" data-analysis-form>
+    <form method="post" data-analysis-form data-study-form>
       {% csrf_token %}
       <label class="form-field">Description *<textarea name="description" rows="4" required minlength="10" placeholder="Describe the construction or operational activity, equipment, and site conditions..."></textarea></label>
       <label class="form-field">Activity Type *<input type="text" name="activity_type" required placeholder="e.g. Construction"></label>
@@ -158,6 +158,6 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}
+{% block extra_scripts %}
   <script src="{% static 'js/analysis-loader.js' %}" defer></script>
 {% endblock %}

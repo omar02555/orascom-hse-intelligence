@@ -72,12 +72,12 @@ def test_analytics_disambiguates_engineers_fills_continuous_days_and_avoids_fake
     assert len(charts["engineer_comparison"]["labels"]) == 2
     assert "Khaled Samir" in charts["engineer_comparison"]["labels"]
 
-    # Continuous 3-day timeline with 0 on the gap day and None (not 0.0%) on empty quality day
-    assert len(charts["activity_timeline"]["labels"]) == 3
-    assert charts["activity_timeline"]["values"] == [1, 0, 1]
-    assert charts["cumulative_volume"]["values"] == [1, 1, 2]
-    assert charts["near_miss_trends"]["values"] == [0, 0, 1]
-    assert charts["observation_quality"]["values"][1] is None
+    # Continuous 7-day baseline with 0 on gap days and None (not 0.0%) on empty quality days
+    assert len(charts["activity_timeline"]["labels"]) == 7
+    assert charts["activity_timeline"]["values"][-3:] == [1, 0, 1]
+    assert charts["cumulative_volume"]["values"][-3:] == [1, 1, 2]
+    assert charts["near_miss_trends"]["values"][-3:] == [0, 0, 1]
+    assert charts["observation_quality"]["values"][-2] is None
     assert charts["hazard_categories"]["labels"] == ["PPE Deficiency"]
 
     # Manager HTTP endpoint returns identical 10 keys

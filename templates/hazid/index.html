@@ -13,7 +13,7 @@
 <div class="grid-2">
   <div class="card">
     <h3>{% tr "Generate Complete HAZID Study" %}</h3>
-    <form method="post" data-analysis-form>
+    <form method="post" data-analysis-form data-study-form>
       {% csrf_token %}
       <label class="form-field">Executive Summary *<textarea name="executive_summary" rows="4" required minlength="10" placeholder="Summarize the facility, project activities, and affected personnel/operations..."></textarea></label>
       <label class="form-field">Purpose *<textarea name="purpose" rows="3" required minlength="10" placeholder="Define hazard identification objective, MAH screening, and safeguard goals..."></textarea></label>
@@ -46,6 +46,6 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}
+{% block extra_scripts %}
   <script src="{% static 'js/analysis-loader.js' %}" defer></script>
 {% endblock %}

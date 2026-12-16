@@ -62,7 +62,7 @@ def risk_index_view(request):
         )
         save_supporting_documents(request, study_type="RISK_ASSESSMENT", study_id=assessment.id)
         matrix_choice = request.POST.get("matrix_choice", "6x6").strip()
-        launch_autonomous_study_thread(
+        launch_res = launch_autonomous_study_thread(
             study_type="RISK_ASSESSMENT",
             study_obj=assessment,
             matrix_choice=matrix_choice,
@@ -76,12 +76,18 @@ def risk_index_view(request):
             request=request,
         )
         if is_ajax:
+            if launch_res["error"]:
+                return JsonResponse({"ok": False, "error": launch_res["error"]}, status=502)
             return JsonResponse({
                 "ok": True,
+                "completed": launch_res["completed"],
                 "progress_url": reverse("risk_assessment:progress", kwargs={"pk": assessment.id}),
                 "redirect_url": reverse("risk_assessment:detail", kwargs={"pk": assessment.id}),
             })
-        messages.success(request, f"Autonomous Risk Assessment '{assessment.title}' launched.")
+        if launch_res["error"]:
+            messages.error(request, f"Study generation notice: {launch_res['error']}")
+        else:
+            messages.success(request, f"Autonomous Risk Assessment '{assessment.title}' generated.")
         return redirect("risk_assessment:detail", pk=assessment.id)
 
     defn = matrix.matrix_definition or {}
@@ -194,9 +200,37 @@ def risk_progress_view(request, pk):
     if not request.user.is_hse_manager and assessment.owner_id != request.user.id:
         return HttpResponseForbidden("Access denied.")
     return study_progress_json_response(
-        assessment.generation_progress_key,
+        assessment,
         reverse("risk_assessment:detail", kwargs={"pk": assessment.id}),
     )
+
+
+@login_required
+@require_POST
+def risk_regenerate_view(request, pk):
+    assessment = get_object_or_404(RiskAssessment, pk=pk)
+    if not request.user.is_hse_manager and assessment.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
+    launch_res = launch_autonomous_study_thread(
+        study_type="RISK_ASSESSMENT",
+        study_obj=assessment,
+        matrix_choice="6x6",
+    )
+    if is_ajax:
+        if launch_res["error"]:
+            return JsonResponse({"ok": False, "error": launch_res["error"]}, status=502)
+        return JsonResponse({
+            "ok": True,
+            "completed": launch_res["completed"],
+            "progress_url": reverse("risk_assessment:progress", kwargs={"pk": assessment.id}),
+            "redirect_url": reverse("risk_assessment:detail", kwargs={"pk": assessment.id}),
+        })
+    if launch_res["error"]:
+        messages.error(request, f"Re-run failed: {launch_res['error']}")
+    else:
+        messages.success(request, "AI Risk Assessment regenerated.")
+    return redirect("risk_assessment:detail", pk=assessment.id)
 
 
 @login_required

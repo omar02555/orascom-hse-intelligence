@@ -227,9 +227,10 @@ def test_three_column_ai_annotated_viewer_and_rbac(strong_password, monkeypatch)
     assert bool(analysis.ai_annotated_image)
     assert analysis.hazards.first().box_2d == [320, 420, 820, 920]
 
-    # 3rd pane present without exposing underlying vendor model strings
+    # 2-pane viewer (Original | AI Hazard Annotated) without middle YOLO pane or model leaks
     assert b'id="anno-pane-original"' in resp.content
-    assert b'id="anno-pane-annotated"' in resp.content
+    assert b'id="anno-pane-annotated"' not in resp.content
+    assert b"YOLO Object Detection" not in resp.content
     assert b'id="anno-pane-ai-annotated"' in resp.content
     lowered = resp.content.lower()
     assert b"gemini" not in lowered

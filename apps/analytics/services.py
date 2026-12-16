@@ -122,18 +122,20 @@ def compute_ten_charts_payload(params=None) -> dict:
         full_name, email = eng_names[eng_id]
         label = f"{full_name} ({email})" if len(name_to_ids[full_name]) > 1 else full_name
         eng_counts[label] = count
-    # 2. Engineer Activity Timeline (by day)
+    # 2. Engineer Activity Timeline (by local day, minimum 7-day continuous baseline)
     day_counts = Counter(timezone.localtime(a.created_at).date() for a in activities)
     if day_counts:
-        min_day = min(day_counts.keys())
         max_day = max(day_counts.keys())
+        min_day = min(min(day_counts.keys()), max_day - timedelta(days=6))
         span_days = (max_day - min_day).days
         all_days_dt = [min_day + timedelta(days=i) for i in range(span_days + 1)]
         sorted_days = [d.strftime("%Y-%m-%d") for d in all_days_dt]
         day_counts_str = {d.strftime("%Y-%m-%d"): day_counts.get(d, 0) for d in all_days_dt}
     else:
-        sorted_days = []
-        day_counts_str = {}
+        today_local = timezone.localdate()
+        all_days_dt = [today_local - timedelta(days=i) for i in range(6, -1, -1)]
+        sorted_days = [d.strftime("%Y-%m-%d") for d in all_days_dt]
+        day_counts_str = {d: 0 for d in sorted_days}
     day_counts = day_counts_str
     # 3. Hazard Category Distribution (normalize snake_case / casing cleanly)
     def _norm_cat(raw_cat: str) -> str:

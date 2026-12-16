@@ -85,6 +85,9 @@ document.addEventListener("DOMContentLoaded", () => {
                   borderWidth: type === "line" ? 2.5 : 1,
                   tension: 0.25,
                   fill: type === "line",
+                  spanGaps: type === "line",
+                  pointRadius: type === "line" ? 5 : 0,
+                  pointHoverRadius: type === "line" ? 7 : 0,
                   borderRadius: type === "bar" ? 6 : 0,
                 },
               ],
@@ -102,6 +105,9 @@ document.addEventListener("DOMContentLoaded", () => {
                         beginAtZero: true,
                         max: isQuality ? 100 : undefined,
                         ticks: { precision: 0 },
+                      },
+                      x: {
+                        offset: type === "line",
                       },
                     }
                   : undefined,
