@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "My Activity History" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "IMMUTABLE AUDITABLE LEDGER" %} · {{ active_project.name }}</p>
+    <h1>{% if is_manager_scope %}{% tr "All Engineer Activities" %}{% else %}{% tr "My Activity History" %}{% endif %}</h1>
+    <p class="muted">{% tr "Original photos and safety analyses remain immutable; corrections are tracked via auditable revisions." %}</p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" class="filter-bar">
+    {% if is_manager_scope %}
+      <label class="form-field">{% tr "Engineer" %}
+        <select name="engineer">
+          <option value="">{% tr "All Engineers" %}</option>
+          {% for eng in engineers %}
+            <option value="{{ eng.id }}" {% if request.GET.engineer == eng.id|stringformat:"s" %}selected{% endif %}>{{ eng.full_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    {% endif %}
+    <label class="form-field">{% tr "From" %}<input type="date" name="date_from" value="{{ request.GET.date_from }}"></label>
+    <label class="form-field">{% tr "To" %}<input type="date" name="date_to" value="{{ request.GET.date_to }}"></label>
+    <label class="form-field">{% tr "Type" %}
+      <select name="activity_type">
+        <option value="">{% tr "All Types" %}</option>
+        {% for val, lbl in activity_types %}
+          <option value="{{ val }}" {% if request.GET.activity_type == val %}selected{% endif %}>{{ lbl }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="form-field">{% tr "Status" %}
+      <select name="status">
+        <option value="">{% tr "All Statuses" %}</option>
+        {% for val, lbl in statuses %}
+          <option value="{{ val }}" {% if request.GET.status == val %}selected{% endif %}>{{ lbl }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="form-field">{% tr "Location Note" %}<input type="search" name="location_q" value="{{ request.GET.location_q }}" placeholder="{% tr 'Search location text...' %}"></label>
+    <button type="submit" class="primary">{% tr "Filter" %}</button>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Submission Date" %}</th>
+          {% if is_manager_scope %}<th>{% tr "Engineer" %}</th>{% endif %}
+          <th>{% tr "Title" %}</th>
+          <th>{% tr "Type" %}</th>
+          <th>{% tr "Location Note" %}</th>
+          <th>{% tr "Status" %}</th>
+          <th>{% tr "Actions" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for act in activities %}
+        <tr>
+          <td>{{ act.created_at|date:"Y-m-d H:i" }}</td>
+          {% if is_manager_scope %}<td>{{ act.engineer.full_name }}</td>{% endif %}
+          <td><strong>{{ act.title }}</strong></td>
+          <td>{{ act.get_activity_type_display }}</td>
+          <td>{{ act.work_location_text|default:"-" }}</td>
+          <td><span class="badge badge-pending">{{ act.get_status_display }}</span></td>
+          <td><a href="{% url 'observations:detail' pk=act.id %}" class="secondary" style="padding:5px 12px;font-size:12px;">{% tr "Open" %}</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="muted">{% tr "No matching activity records found." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

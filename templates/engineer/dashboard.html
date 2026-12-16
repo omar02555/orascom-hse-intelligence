@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "My Dashboard" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="hero-dark">
+  <div>
+    <p class="eyebrow">{% tr "FIELD SAFETY WORKSPACE" %} · {{ active_project.name }}</p>
+    <h1>{% tr "Welcome" %}, {{ request.user.full_name }}</h1>
+    <p>{% tr "Submit site photographs for ORASCOM HSE Intelligence safety analysis, report Near Misses, inspect station P&ID diagrams, and track your activity history." %}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'observations:workspace' %}" class="primary">{% tr "NEW AI SAFETY ANALYSIS" %}</a>
+    <a href="{% url 'near_miss:index' %}" class="secondary">{% tr "REPORT NEAR MISS" %}</a>
+    <a href="{% url 'station_diagrams:hub' %}" class="secondary">{% tr "Station P&ID" %}</a>
+  </div>
+</div>
+
+<div class="metrics">
+  <div class="metric"><span>{% tr "Total Activities" %}</span><strong>{{ total_activities }}</strong></div>
+  <div class="metric"><span>{% tr "Submitted Observations" %}</span><strong>{{ submitted_observations }}</strong></div>
+  <div class="metric"><span>{% tr "Near Miss Reports" %}</span><strong>{{ near_miss_reports }}</strong></div>
+  <div class="metric"><span>{% tr "AI Analyses Completed" %}</span><strong>{{ ai_analyses_completed }}</strong></div>
+  <div class="metric"><span>{% tr "Corrective Actions Recorded" %}</span><strong>{{ corrective_actions_recorded }}</strong></div>
+  <div class="metric"><span>{% tr "Before / After Submissions" %}</span><strong>{{ before_after_submissions }}</strong></div>
+  <div class="metric"><span>{% tr "Pending Reviews" %}</span><strong>{{ pending_reviews }}</strong></div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Profile Information" %}</h3>
+    <p class="small"><strong>{% tr "Full Name" %}:</strong> {{ request.user.full_name }}</p>
+    <p class="small"><strong>{% tr "Email" %}:</strong> {{ request.user.email }}</p>
+    <p class="small"><strong>{% tr "Role" %}:</strong> {{ request.user.get_role_display }}</p>
+    <p class="small"><strong>{% tr "Current Project" %}:</strong> {{ active_project.name }}</p>
+    <p class="small"><strong>{% tr "Account Status" %}:</strong> <span class="badge badge-active">{{ request.user.account_status }}</span></p>
+    <a href="{% url 'profiles:my_profile' %}" class="secondary">{% tr "Manage My Profile" %}</a>
+  </div>
+  <div class="card">
+    <h3>{% tr "Personal Activity Timeline" %}</h3>
+    {% if recent_activities %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{% tr "Activity" %}</th>
+              <th>{% tr "Type" %}</th>
+              <th>{% tr "Status" %}</th>
+              <th>{% tr "Date" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for act in recent_activities %}
+            <tr>
+              <td><a href="{% url 'observations:detail' pk=act.id %}"><strong>{{ act.title }}</strong></a></td>
+              <td>{{ act.get_activity_type_display }}</td>
+              <td><span class="badge badge-pending">{{ act.get_status_display }}</span></td>
+              <td>{{ act.created_at|date:"Y-m-d H:i" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted small">{% tr "No activities recorded yet. Click NEW AI SAFETY ANALYSIS or REPORT NEAR MISS above." %}</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

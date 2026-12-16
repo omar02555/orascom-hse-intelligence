@@ -1,0 +1,14 @@
+.venv/
+.git/
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.db
+.pytest_cache/
+.env
+.env.*
+private_media/
+source_documents/
+staticfiles/
+tests/
+*.log

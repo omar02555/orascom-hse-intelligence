@@ -1,0 +1,31 @@
+# Secrets & local runtime
+.env
+.venv/
+*.sqlite3
+*.db
+
+# Confidential company source documents & private media (keep .gitkeep)
+private_media/*
+!private_media/.gitkeep
+source_documents/*
+!source_documents/**/.gitkeep
+source_documents/orascom/working_procedures/*
+!source_documents/orascom/working_procedures/.gitkeep
+source_documents/orascom/policies/*
+!source_documents/orascom/policies/.gitkeep
+source_documents/orascom/forms/*
+!source_documents/orascom/forms/.gitkeep
+source_documents/standards/approved_references/*
+!source_documents/standards/approved_references/.gitkeep
+source_documents/forms/*
+source_documents/station_diagrams/*
+
+# Python & Django artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+staticfiles/
+*.log

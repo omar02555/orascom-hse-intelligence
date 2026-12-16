@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% load static hse_i18n %}
+{% block title %}{{ engineer.full_name }} — {% tr "Engineer Performance" %}{% endblock %}
+
+{% block content %}
+<div class="hero-dark">
+  <div>
+    <p class="eyebrow">{% tr "INDIVIDUAL ENGINEER INTELLIGENCE" %}</p>
+    <h1>{{ engineer.full_name }}</h1>
+    <p>{{ engineer.email }} · {% tr "Account Status" %}: {{ engineer.account_status }} · {{ active_project.name }}</p>
+  </div>
+  <div class="actions-row">
+    <a href="?refresh=1" class="primary">{% tr "Refresh AI Performance Analysis" %}</a>
+    <a href="{% url 'performance:manager_index' %}" class="secondary">{% tr "← All Engineers" %}</a>
+  </div>
+</div>
+
+<div class="metrics">
+  <div class="metric"><span>{% tr "Total Activities" %}</span><strong>{{ metrics.total_activities }}</strong></div>
+  <div class="metric"><span>{% tr "Photo Analyses" %}</span><strong>{{ metrics.photo_analyses }}</strong></div>
+  <div class="metric"><span>{% tr "Near Miss Reports" %}</span><strong>{{ metrics.near_miss_reports }}</strong></div>
+  <div class="metric"><span>{% tr "Corrective Actions" %}</span><strong>{{ metrics.corrective_actions_recorded }}</strong></div>
+  <div class="metric"><span>{% tr "Before / After" %}</span><strong>{{ metrics.before_after_submissions }}</strong></div>
+  <div class="metric"><span>{% tr "Verified Closures" %}</span><strong>{{ metrics.verified_closures }}</strong></div>
+  <div class="metric"><span>{% tr "Completeness Rate" %}</span><strong>{{ metrics.completeness_rate }}%</strong></div>
+  <div class="metric"><span>{% tr "Engineering+ Actions" %}</span><strong>{{ metrics.hierarchy_engineering_plus_rate }}%</strong></div>
+</div>
+
+<div class="page-heading" style="margin-top:8px;">
+  <div>
+    <p class="eyebrow">{% tr "EVIDENCE-BASED DECISION SUPPORT" %}</p>
+    <h2>{% tr "Engineer Activity & Performance Analytics" %}</h2>
+  </div>
+</div>
+
+<div id="engineer-charts-root"
+     data-charts-url="{% url 'performance:engineer_charts_data' engineer_id=engineer.id %}"
+     class="grid-2">
+  <div class="card"><h3>{% tr "1. Daily Activity Submissions" %}</h3><div style="height:220px;"><canvas id="eng-chart-timeline"></canvas></div></div>
+  <div class="card"><h3>{% tr "2. Activity Type Breakdown" %}</h3><div style="height:220px;"><canvas id="eng-chart-types"></canvas></div></div>
+  <div class="card"><h3>{% tr "3. Hazard Category Coverage" %}</h3><div style="height:220px;"><canvas id="eng-chart-categories"></canvas></div></div>
+  <div class="card"><h3>{% tr "4. Severity Band Distribution" %}</h3><div style="height:220px;"><canvas id="eng-chart-severity"></canvas></div></div>
+  <div class="card"><h3>{% tr "5. Action & Verification Pipeline" %}</h3><div style="height:220px;"><canvas id="eng-chart-pipeline"></canvas></div></div>
+  <div class="card"><h3>{% tr "6. Quality & Follow-Through Profile (%)" %}</h3><div style="height:220px;"><canvas id="eng-chart-quality"></canvas></div></div>
+</div>
+
+<div class="callout">
+  <strong>Decision-Support Boundary:</strong> AI insights below are explainable operational support linked to real Activity records.
+  They never replace formal HR evaluation (<code>F/HSE/077</code> / <code>F/HSE/083</code>) or make employment/disciplinary decisions.
+</div>
+
+<div class="card">
+  <h2>{% tr "Explainable AI Insights & Manager Override" %}</h2>
+  {% for ins in insights %}
+    <div style="background:var(--surface-alt);border-radius:10px;padding:16px;margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <h3 style="margin:0;">{{ ins.title }}</h3>
+        <span class="badge {% if ins.override_status == 'NONE' %}badge-pending{% else %}badge-active{% endif %}">{{ ins.get_override_status_display }} · {% tr "Confidence" %}: {{ ins.confidence_level }}</span>
+      </div>
+      <p class="small" style="margin-top:8px;">{{ ins.explanation }}</p>
+      <p class="small muted"><strong>{% tr "Limitations" %}:</strong> {{ ins.limitations }}</p>
+      {% if ins.supporting_activity_ids %}
+        <p class="small"><strong>{% tr "Supporting Records" %}:</strong>
+          {% for aid in ins.supporting_activity_ids %}
+            <a href="{% url 'observations:detail' pk=aid %}"><code>{{ aid|truncatechars:10 }}</code></a>{% if not forloop.last %}, {% endif %}
+          {% endfor %}
+        </p>
+      {% endif %}
+      {% if ins.manager_comment %}
+        <p class="small"><strong>Manager Review Note ({{ ins.overridden_by.full_name|default:"Manager" }}):</strong> {{ ins.manager_comment }}</p>
+      {% endif %}
+
+      <form method="post" action="{% url 'performance:override_insight' insight_id=ins.id %}" class="filter-bar" style="margin-top:10px;margin-bottom:0;">
+        {% csrf_token %}
+        <label class="form-field">{% tr "Manager Decision" %}
+          <select name="override_status">
+            {% for val, lbl in override_choices %}
+              {% if val != "NONE" %}
+                <option value="{{ val }}" {% if ins.override_status == val %}selected{% endif %}>{{ lbl }}</option>
+              {% endif %}
+            {% endfor %}
+          </select>
+        </label>
+        <label class="form-field">{% tr "Manager Commentary / Challenge" %}
+          <input type="text" name="manager_comment" value="{{ ins.manager_comment }}" required minlength="3">
+        </label>
+        <button type="submit" class="secondary">{% tr "Save Manager Review" %}</button>
+      </form>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{% static 'vendor/chart.umd.min.js' %}" defer></script>
+  <script src="{% static 'js/performance-charts.js' %}" defer></script>
+{% endblock %}

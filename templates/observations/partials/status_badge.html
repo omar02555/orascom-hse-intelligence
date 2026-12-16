@@ -1,0 +1,6 @@
+<span class="badge {% if activity.status == 'CLOSED' or activity.status == 'VERIFIED' %}badge-active{% elif activity.status == 'NEEDS_CLARIFICATION' %}badge-suspended{% else %}badge-pending{% endif %}"
+      {% if activity.status == 'UPLOADED' or activity.status == 'PROCESSING' %}
+        hx-get="{% url 'observations:status_partial' pk=activity.id %}" hx-trigger="every 2s" hx-swap="outerHTML"
+      {% endif %}>
+  {{ activity.get_status_display }}
+</span>

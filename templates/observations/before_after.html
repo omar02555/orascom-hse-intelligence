@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Before / After Analysis" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "CORRECTIVE VERIFICATION" %} · {{ active_project.name }}</p>
+    <h1>{% tr "Before / After Image Analysis" %}</h1>
+    <p class="muted">{% tr "Compare Before and After photographs. Qualified HSE Manager verification is always required for closure." %}</p>
+  </div>
+</div>
+
+<div class="card" style="max-width:760px;">
+  {% if form.non_field_errors %}
+    <div class="alert alert-error">{{ form.non_field_errors }}</div>
+  {% endif %}
+  <p class="small" style="font-weight:600;margin-bottom:8px;">{% tr "Quick Select — Ahmed Omar Hashem Station Sector" %}</p>
+  <div class="sector-chips">
+    {% for sec in station_sectors %}
+      <button type="button" class="sector-chip" data-fill-location="{{ sec.location_value }}">{{ sec.label }}</button>
+    {% endfor %}
+  </div>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <label class="form-field">
+      Link to Existing Observation (optional — leave blank to upload a new Before/After pair)
+      <select name="existing_activity_id">
+        <option value="">-- Create New Before / After Pair --</option>
+        {% for act in candidate_activities %}
+          <option value="{{ act.id }}">{{ act.title }} ({{ act.created_at|date:"Y-m-d" }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% for field in form %}
+      {% if field.name != "existing_activity_id" %}
+        <label class="form-field">{{ field.label|tr_val:current_lang }}{{ field }}{{ field.errors }}</label>
+      {% endif %}
+    {% endfor %}
+    <button type="submit" class="primary">{% tr "Run Before / After Comparison →" %}</button>
+  </form>
+</div>
+{% endblock %}

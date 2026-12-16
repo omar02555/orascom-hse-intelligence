@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ module_title }} — ORASCOM HSE Intelligence{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{{ module_eyebrow }}</p>
+    <h1>{{ module_title }}</h1>
+    <p class="muted">{{ module_summary }}</p>
+  </div>
+  <span class="badge badge-pending">Scheduled: {{ module_phase }}</span>
+</div>
+<div class="card">
+  <p class="small">This module is registered and role-protected under the Milestone 1 foundation. Full interactive workflows will be delivered in <strong>{{ module_phase }}</strong> according to the phased implementation plan.</p>
+  <a href="{% url 'home' %}" class="secondary">← Return to Dashboard</a>
+</div>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Manage HSE Engineers" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">ACCOUNT GOVERNANCE · {{ active_project.name }}</p>
+    <h1>{% tr "Manage HSE Engineers" %}</h1>
+    <p class="muted">Create engineer accounts, reset temporary passwords, and suspend or reactivate access.</p>
+  </div>
+  <a href="{% url 'manager:engineer_create' %}" class="primary">{% tr "+ Create Engineer" %}</a>
+</div>
+
+<div class="card">
+  <form method="get" class="filter-bar" hx-get="{% url 'manager:engineer_list' %}" hx-target="#engineer-table-container" hx-trigger="change, keyup delay:300ms from:#q-input">
+    <label class="form-field">
+      Search Name or Email
+      <input id="q-input" type="search" name="q" value="{{ query }}" placeholder="Filter engineers...">
+    </label>
+    <label class="form-field">
+      {% tr "Account Status" %}
+      <select name="status">
+        <option value="">{% tr "All Statuses" %}</option>
+        <option value="ACTIVE" {% if status_filter == "ACTIVE" %}selected{% endif %}>Active</option>
+        <option value="SUSPENDED" {% if status_filter == "SUSPENDED" %}selected{% endif %}>Suspended</option>
+      </select>
+    </label>
+    <button type="submit" class="secondary">{% tr "Filter" %}</button>
+  </form>
+
+  <div id="engineer-table-container">
+    {% include "manager/partials/engineer_table.html" %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "AI Safety Analysis" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "SHARED SAFETY WORKSPACE" %} · {{ active_project.name }}</p>
+    <h1>{% tr "New AI Safety Analysis" %}</h1>
+    <p class="muted">{% tr "Upload or capture a site photograph. Quickly select an Ahmed Omar Hashem Station floor sector or enter a custom note." %}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'station_diagrams:hub' %}" class="secondary">{% tr "Station P&ID & Layouts" %}</a>
+    <a href="{% url 'observations:before_after' %}" class="secondary">{% tr "Before / After Comparison" %}</a>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>{% tr "Submit Photograph for Analysis" %}</h2>
+    {% if form.non_field_errors %}
+      <div class="alert alert-error">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <p class="small" style="font-weight:600;margin-bottom:8px;">{% tr "Quick Select — Ahmed Omar Hashem Station Sector" %}</p>
+    <div class="sector-chips">
+      {% for sec in station_sectors %}
+        <button type="button" class="sector-chip" data-fill-location="{{ sec.location_value }}">{{ sec.label }}</button>
+      {% endfor %}
+    </div>
+
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      {% for field in form %}
+        <label class="form-field">
+          {{ field.label|tr_val:current_lang }}
+          {{ field }}
+          {{ field.errors }}
+        </label>
+      {% endfor %}
+      <img id="capture-preview" class="avatar-large" style="width:100%;height:auto;max-height:240px;border-radius:10px;margin-bottom:14px;" hidden alt="Photo preview">
+      <button type="submit" class="primary" style="width:100%;">{% tr "Analyze Photograph →" %}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>{% tr "Recent Submissions" %}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>{% tr "Title" %}</th>
+            <th>{% tr "Status" %}</th>
+            <th>{% tr "Date" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for act in recent_activities %}
+          <tr>
+            <td><a href="{% url 'observations:detail' pk=act.id %}"><strong>{{ act.title }}</strong></a></td>
+            <td><span class="badge badge-pending">{{ act.get_status_display }}</span></td>
+            <td>{{ act.created_at|date:"Y-m-d H:i" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="muted">{% tr "No submissions yet." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

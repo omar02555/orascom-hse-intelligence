@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Create Engineer Account" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "Manage Engineers" %}</p>
+    <h1>{% tr "Create Engineer Account" %}</h1>
+    <p class="muted">Only Full Name, Email, and Initial Password are required. No Employee ID or site assignment exists.</p>
+  </div>
+  <a href="{% url 'manager:engineer_list' %}" class="secondary">← {% tr "Manage HSE Engineers" %}</a>
+</div>
+
+<div class="card" style="max-width:620px;">
+  <div class="callout warn">
+    <strong>Security Notice:</strong> Communicate the registered email and initial password personally outside the application.
+    The initial password is hashed immediately and will never be displayed again after creation.
+  </div>
+
+  {% if form.non_field_errors %}
+    <div class="alert alert-error">{{ form.non_field_errors }}</div>
+  {% endif %}
+
+  <form method="post" action="{% url 'manager:engineer_create' %}">
+    {% csrf_token %}
+    {% for field in form %}
+      <label class="form-field">
+        {{ field.label }}
+        {{ field }}
+        {{ field.errors }}
+      </label>
+    {% endfor %}
+    <button type="submit" class="primary">{% tr "Create Engineer Account" %}</button>
+  </form>
+</div>
+{% endblock %}

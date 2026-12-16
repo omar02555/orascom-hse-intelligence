@@ -1,0 +1,156 @@
+{% load static %}
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <title>NEAR MISS REPORT / تقرير حادث وشيك — {{ report.project_no }}</title>
+  <link rel="stylesheet" href="{% static 'css/orascom-hse.css' %}">
+  <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
+</head>
+<body class="print-body">
+  <div class="print-toolbar no-print">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <a href="{% url 'observations:detail' pk=report.activity.id %}" class="secondary">← Back to Observation</a>
+      <a href="{% url 'near_miss:index' %}" class="secondary">Near Miss List</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <button type="button" class="primary" data-print-page="1">🖨 Print Official Form</button>
+      <a href="{% url 'near_miss:export_pdf' pk=report.id %}" class="secondary">⬇ PDF</a>
+      <a href="{% url 'near_miss:export_docx' pk=report.id %}" class="secondary">⬇ Word (.docx)</a>
+    </div>
+  </div>
+
+  <article class="a4-print-sheet nm-official-form">
+    <!-- Header Band matching Orascom Near Miss Word Form -->
+    <header class="nm-form-header">
+      <img src="{% static 'img/orascom-logo.png' %}" alt="ORASCOM Construction" style="height:40px;width:auto;">
+      <div class="nm-form-title">NEAR MISS REPORT / تقرير حادث وشيك</div>
+    </header>
+
+    <!-- Table 0: Project Meta -->
+    <table class="nm-grid-table">
+      <tbody>
+        <tr>
+          <th>Project No. / رقم المشروع</th>
+          <td><strong>{{ report.project_no|default:"561" }}</strong></td>
+          <th>Project Name / اسم المشروع</th>
+          <td><strong>{{ report.project_name|default:"Ahmed Omar Hashem Station (A.O.H.S)" }}</strong></td>
+          <th>Date / التاريخ</th>
+          <td>{{ report.occurred_at|date:"d F Y" }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Bilingual Definition Box -->
+    <div class="nm-definition-box">
+      <p style="margin:0 0 6px;">A near miss is any event that has the potential to cause personal injury (Major or Minor), any loss of productivity, any environmental damage or any property damage.</p>
+      <p dir="rtl" style="margin:0;font-weight:600;">الحادث الوشيك هو أى حدث كان من الممكن أن يؤدى إلى إصابة شخصية (عظمى أو صغرى)، فقد فى الإنتاج، ضرر فى البيئة أو خسارة ممتلكات.</p>
+    </div>
+
+    <!-- Section 1: Near Miss Details -->
+    <div class="nm-section-bar">
+      <span>Near Miss Details</span>
+      <span dir="rtl">تفاصيل الحادث الوشيك</span>
+    </div>
+    <table class="nm-grid-table">
+      <tbody>
+        <tr>
+          <th>Location / المكان</th>
+          <td>{{ location_text }}</td>
+          <th>Date / التاريخ</th>
+          <td>{{ report.occurred_at|date:"d F Y" }}</td>
+          <th>Time / الوقت</th>
+          <td>{{ report.occurred_at|date:"H:i" }}</td>
+        </tr>
+        <tr>
+          <th>Description / وصف الحادث الوشيك</th>
+          <td colspan="5" style="white-space:pre-line;min-height:56px;">{{ report.what_happened }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Section 2: Witnesses -->
+    <div class="nm-section-bar">
+      <span>Witness (If Available)</span>
+      <span dir="rtl">الشهود إن وجدوا</span>
+    </div>
+    <table class="nm-grid-table">
+      <tbody>
+        <tr>
+          <th style="width:36px;">1</th>
+          <th>Name / الإسم</th>
+          <td>{{ report.witness_1_name|default:"—" }}</td>
+          <th>Contact No. / رقم الاتصال</th>
+          <td>{{ report.witness_1_contact|default:"—" }}</td>
+        </tr>
+        <tr>
+          <th>2</th>
+          <th>Name / الإسم</th>
+          <td>{{ report.witness_2_name|default:"—" }}</td>
+          <th>Contact No. / رقم الاتصال</th>
+          <td>{{ report.witness_2_contact|default:"—" }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Section 3: Investigation finding and follow up action -->
+    <div class="nm-section-bar">
+      <span>Investigation finding and follow up action</span>
+      <span dir="rtl">نتائج التحقيق وإجراءات المتابعة</span>
+    </div>
+    <table class="nm-grid-table">
+      <tbody>
+        <tr>
+          <th>Risk Potential / الخطر المحتمل</th>
+          <td>{% if report.risk_potential == 'MINOR' %}☑{% else %}☐{% endif %} <strong>Minor بسيط</strong></td>
+          <td>{% if report.risk_potential == 'MAJOR' %}☑{% else %}☐{% endif %} <strong>Major عالى</strong></td>
+        </tr>
+        <tr>
+          <th>Finding / نتائج التحقيق</th>
+          <td colspan="2" style="white-space:pre-line;min-height:70px;">{{ finding_text }}</td>
+        </tr>
+        <tr>
+          <th>Recommendations and corrective measures / التوصيات والإجراءات التصحيحية</th>
+          <td colspan="2" style="white-space:pre-line;min-height:80px;">{{ recommendations_text }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Sign-Off Table -->
+    <table class="nm-grid-table" style="margin-top:14px;">
+      <thead>
+        <tr>
+          <th>Role / الوظيفة</th>
+          <th>Name / الإسم</th>
+          <th>Signature / التوقيع</th>
+          <th>Date / التاريخ</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>Sr.HSE Supervisor</th>
+          <td>{{ report.sr_hse_supervisor_name|default:report.activity.engineer.full_name }}</td>
+          <td style="min-width:130px;"></td>
+          <td>{{ report.occurred_at|date:"d F Y" }}</td>
+        </tr>
+        <tr>
+          <th>Safety Manager</th>
+          <td>{{ report.safety_manager_name|default:"Eng. Nader Mohamed" }}</td>
+          <td></td>
+          <td>{{ report.occurred_at|date:"d F Y" }}</td>
+        </tr>
+        <tr>
+          <th>Site Manager</th>
+          <td>{{ report.site_manager_name|default:"Eng. John Zarif" }}</td>
+          <td></td>
+          <td>{{ report.occurred_at|date:"d F Y" }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p style="margin:12px 0 0;font-size:11px;font-weight:700;color:#475569;">Distribution: Original – Safety Department</p>
+  </article>
+
+  <script src="{% static 'js/orascom-ui.js' %}" defer></script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ study.title }} — HAZID Study{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">HAZID STUDY</p>
+    <h1>{{ study.title }}</h1>
+    <p class="muted">{{ study.purpose }}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'hazid:export_excel' pk=study.id %}" class="secondary">Export Excel</a>
+    <a href="{% url 'hazid:export_pdf' pk=study.id %}" class="secondary">Export PDF</a>
+    <a href="{% url 'hazid:index' %}" class="secondary">← Back</a>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Add HAZID Worksheet Row</h3>
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-grid">
+      <label class="form-field">Guideword<input type="text" name="guideword" required placeholder="e.g. Loss of Containment / Dropped Object"></label>
+      <label class="form-field">Source Location<input type="text" name="source_location" required></label>
+      <label class="form-field">Hazard Description<textarea name="hazard_description" rows="2" required></textarea></label>
+      <label class="form-field">Top Event<input type="text" name="top_event" required></label>
+      <label class="form-field">Possible Causes<textarea name="possible_causes" rows="2"></textarea></label>
+      <label class="form-field">Consequences<textarea name="consequences" rows="2"></textarea></label>
+      <label class="form-field">Recommendations (one per line)<textarea name="recommendations" rows="2"></textarea></label>
+      <label class="form-field">MAH Candidate
+        <select name="mah"><option value="No">No</option><option value="Yes">Yes</option></select>
+      </label>
+      <label class="form-field">Action Party<input type="text" name="action_party"></label>
+    </div>
+    {% if matrix.production_scoring_active %}
+      <div class="form-grid">
+        <label class="form-field">Initial L (1-5)<input type="number" name="initial_likelihood" min="1" max="5" required></label>
+        <label class="form-field">Initial S (1-5)<input type="number" name="initial_severity" min="1" max="5" required></label>
+        <label class="form-field">Residual L (1-5)<input type="number" name="residual_likelihood" min="1" max="5" required></label>
+        <label class="form-field">Residual S (1-5)<input type="number" name="residual_severity" min="1" max="5" required></label>
+      </div>
+    {% endif %}
+    <button type="submit" class="primary">Add Hazard Entry</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3>HAZID Worksheet ({{ hazards|length }})</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>H-No</th><th>Guideword</th><th>Hazard Description</th><th>Top Event</th><th>MAH</th><th>Initial</th><th>Residual</th></tr></thead>
+      <tbody>
+        {% for h in hazards %}
+        <tr>
+          <td><code>{{ h.h_no }}</code></td>
+          <td>{{ h.guideword }}</td>
+          <td>{{ h.hazard_description }}</td>
+          <td>{{ h.top_event }}</td>
+          <td>{{ h.mah }}</td>
+          <td>{{ h.initial_ranking }}</td>
+          <td>{{ h.residual_ranking }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="muted">No HAZID hazards recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

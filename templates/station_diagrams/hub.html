@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% load static hse_i18n %}
+{% block title %}{% tr "Station P&ID & Layouts" %} — {{ active_project.name }}{% endblock %}
+
+{% block content %}
+<div class="hero-dark">
+  <div>
+    <p class="eyebrow">{% tr "ACTIVE STATION · AHMED OMAR HASHEM" %}</p>
+    <h1>{{ active_project.name }}</h1>
+    <p>{% tr "Interactive high-resolution engineering floor & sector diagrams for Ahmed Omar Hashem Station with direct hazard logging." %}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'station_diagrams:sector_pdf' wing='north' %}" target="_blank" class="secondary">{% tr "North Sector Package (PDF)" %}</a>
+    <a href="{% url 'station_diagrams:sector_pdf' wing='south' %}" target="_blank" class="secondary">{% tr "South Sector Package (PDF)" %}</a>
+  </div>
+</div>
+
+<div class="metrics">
+  <div class="metric"><span>{% tr "Total Station Activities" %}</span><strong>{{ total_station_activities }}</strong></div>
+  <div class="metric"><span>{% tr "Linked Activities" %}</span><strong>{{ sector_activity_count }}</strong></div>
+  <div class="metric"><span>{% tr "Risk Assessments" %}</span><strong>{{ risk_count }}</strong></div>
+  <div class="metric"><span>{% tr "HAZID Studies" %}</span><strong>{{ hazid_count }}</strong></div>
+  <div class="metric"><span>{% tr "HAZOP Studies" %}</span><strong>{{ hazop_count }}</strong></div>
+</div>
+
+<div class="actions-row" style="margin-bottom:18px;">
+  <a href="{% url 'station_diagrams:hub' %}" class="btn {% if not wing_filter %}primary{% else %}secondary{% endif %}">{% tr "All Sectors" %}</a>
+  <a href="?wing=NORTH" class="btn {% if wing_filter == 'NORTH' %}primary{% else %}secondary{% endif %}">{% tr "North Wing" %}</a>
+  <a href="?wing=SOUTH" class="btn {% if wing_filter == 'SOUTH' %}primary{% else %}secondary{% endif %}">{% tr "South Wing" %}</a>
+</div>
+
+<div class="pid-layout">
+  <div class="card">
+    <h3>{% tr "Sheet List" %}</h3>
+    {% for s in sheets %}
+      <a href="?{% if wing_filter %}wing={{ wing_filter }}&{% endif %}sheet={{ s.slug }}"
+         class="pid-sheet-btn {% if s.slug == active_sheet.slug %}active{% endif %}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong>{{ s.title }}</strong>
+          <span class="badge {% if s.slug == active_sheet.slug %}badge-active{% else %}badge-pending{% endif %}">{{ s.activity_count }}</span>
+        </div>
+        <div class="fine muted" style="margin:4px 0 0;">{{ s.code }}</div>
+      </a>
+    {% endfor %}
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="page-heading" style="margin-bottom:12px;">
+        <div>
+          <p class="eyebrow">{{ active_sheet.code }}</p>
+          <h2 style="margin-bottom:4px;">{{ active_sheet.title }}</h2>
+          <p class="muted small" style="margin-bottom:0;">{{ active_sheet.description }}</p>
+        </div>
+        <span id="pid-zoom-readout" class="badge badge-pending">100%</span>
+      </div>
+
+      <div class="pid-toolbar">
+        <button type="button" class="secondary" data-pid-action="zoom-in">{% tr "Zoom In" %}</button>
+        <button type="button" class="secondary" data-pid-action="zoom-out">{% tr "Zoom Out" %}</button>
+        <button type="button" class="secondary" data-pid-action="rotate">{% tr "Rotate 90°" %}</button>
+        <button type="button" class="secondary" data-pid-action="contrast">{% tr "Blueprint / High-Contrast" %}</button>
+        <button type="button" class="secondary" data-pid-action="reset">{% tr "Reset View" %}</button>
+      </div>
+
+      <div id="pid-viewport" class="pid-viewport">
+        <img id="pid-canvas-image"
+             src="{% url 'station_diagrams:sheet_image' slug=active_sheet.slug %}"
+             alt="{{ active_sheet.title }}"
+             class="pid-canvas-image"
+             draggable="false">
+      </div>
+
+      <div class="actions-row" style="margin-top:16px;">
+        <a href="{% url 'observations:workspace' %}?location={{ active_sheet.location_tag|urlencode }}" class="primary">{% tr "Log Observation in This Sector" %}</a>
+        <a href="{% url 'near_miss:index' %}?location={{ active_sheet.location_tag|urlencode }}" class="secondary">{% tr "Report Near Miss in This Sector" %}</a>
+        <a href="{% url 'risk_assessment:index' %}" class="secondary">{% tr "Open Risk / HAZID / HAZOP for Station" %}</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>{% tr "Activities in Selected Sector" %}</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{% tr "Title" %}</th>
+              <th>{% tr "Type" %}</th>
+              <th>{% tr "Status" %}</th>
+              <th>{% tr "Date" %}</th>
+              <th>{% tr "Open" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for act in sector_activities %}
+            <tr>
+              <td><strong>{{ act.title }}</strong></td>
+              <td>{{ act.get_activity_type_display }}</td>
+              <td><span class="badge badge-pending">{{ act.get_status_display }}</span></td>
+              <td>{{ act.created_at|date:"Y-m-d H:i" }}</td>
+              <td><a href="{% url 'observations:detail' pk=act.id %}" class="secondary" style="padding:5px 12px;font-size:12px;">{% tr "Open" %}</a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="muted">{% tr "No activities logged specifically in this sector yet." %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{% static 'js/station-pid-viewer.js' %}" defer></script>
+{% endblock %}

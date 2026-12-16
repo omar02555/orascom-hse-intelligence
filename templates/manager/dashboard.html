@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% load static hse_i18n %}
+{% block title %}{% tr "HSE Manager Dashboard" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="hero-dark">
+  <div>
+    <p class="eyebrow">{% tr "CORPORATE HSE OVERVIEW" %} · {{ active_project.name }}</p>
+    <h1>{% tr "HSE Manager Dashboard" %}</h1>
+    <p>{% tr "Real-database corporate KPIs, performance charts, station P&ID diagrams, and ORASCOM procedures governance." %}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'manager:engineer_create' %}" class="primary">{% tr "+ Create Engineer" %}</a>
+    <a href="{% url 'station_diagrams:hub' %}" class="secondary">{% tr "Station P&ID" %}</a>
+    <a href="{% url 'observations:workspace' %}" class="secondary">{% tr "AI Safety Analysis" %}</a>
+    <a href="{% url 'company_procedures:library' %}" class="secondary">{% tr "Procedures" %} ({{ ingested_procedures }})</a>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" class="filter-bar">
+    <label class="form-field">
+      {% tr "Engineer" %}
+      <select name="engineer">
+        <option value="">{% tr "All Engineers" %}</option>
+        {% for eng in engineers %}
+          <option value="{{ eng.id }}" {% if request.GET.engineer == eng.id|stringformat:"s" %}selected{% endif %}>{{ eng.full_name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="form-field">
+      {% tr "From" %}
+      <input type="date" name="date_from" value="{{ request.GET.date_from }}">
+    </label>
+    <label class="form-field">
+      {% tr "To" %}
+      <input type="date" name="date_to" value="{{ request.GET.date_to }}">
+    </label>
+    <label class="form-field">
+      {% tr "Activity Type" %}
+      <select name="activity_type">
+        <option value="">{% tr "All Types" %}</option>
+        {% for val, lbl in activity_types %}
+          <option value="{{ val }}" {% if request.GET.activity_type == val %}selected{% endif %}>{{ lbl }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="form-field">
+      {% tr "Review Status" %}
+      <select name="status">
+        <option value="">{% tr "All Statuses" %}</option>
+        {% for val, lbl in statuses %}
+          <option value="{{ val }}" {% if request.GET.status == val %}selected{% endif %}>{{ lbl }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="form-field">
+      {% tr "Work Location Text" %}
+      <input type="search" name="location_q" value="{{ request.GET.location_q }}" placeholder="{% tr 'Search location text...' %}">
+    </label>
+    <button type="submit" class="primary">{% tr "Apply Filters" %}</button>
+  </form>
+</div>
+
+<div class="metrics">
+  <div class="metric"><span>{% tr "Active Engineers" %}</span><strong>{{ kpis.active_engineers }}</strong></div>
+  <div class="metric"><span>{% tr "Total Activities" %}</span><strong>{{ kpis.total_activities }}</strong></div>
+  <div class="metric"><span>{% tr "Daily / Weekly / Monthly" %}</span><strong>{{ kpis.daily_activities }} / {{ kpis.weekly_activities }} / {{ kpis.monthly_activities }}</strong></div>
+  <div class="metric"><span>{% tr "Total Hazards Identified" %}</span><strong>{{ kpis.total_hazards }}</strong></div>
+  <div class="metric"><span>{% tr "Critical Findings" %}</span><strong>{{ kpis.critical_findings }}</strong></div>
+  <div class="metric"><span>{% tr "Near Miss Reports" %}</span><strong>{{ kpis.near_miss_reports }}</strong></div>
+  <div class="metric"><span>{% tr "Corrective Actions Recorded" %}</span><strong>{{ kpis.corrective_actions_recorded }}</strong></div>
+  <div class="metric"><span>{% tr "Verified Closures" %}</span><strong>{{ kpis.verified_closures }}</strong></div>
+  <div class="metric"><span>{% tr "Overdue / Unverified Actions" %}</span><strong>{{ kpis.overdue_or_unverified }}</strong></div>
+  <div class="metric"><span>{% tr "Repeated Hazard Patterns" %}</span><strong>{{ kpis.repeated_hazard_patterns }}</strong></div>
+  <div class="metric"><span>{% tr "Indexed Procedure Excerpts" %}</span><strong>{{ indexed_excerpts }}</strong></div>
+  <div class="metric"><span>{% tr "Active Controlled Revisions" %}</span><strong>{{ active_procedures }}</strong></div>
+</div>
+
+<div id="manager-charts-root" data-charts-url="{% url 'analytics:charts_data' %}{% if charts_query_string %}?{{ charts_query_string }}{% endif %}" class="grid-2">
+  <div class="card"><h3>{% tr "1. Engineer Activity Comparison" %}</h3><div style="height:220px;"><canvas id="chart-engineer-comparison"></canvas></div></div>
+  <div class="card"><h3>{% tr "2. Engineer Activity Timeline" %}</h3><div style="height:220px;"><canvas id="chart-activity-timeline"></canvas></div></div>
+  <div class="card"><h3>{% tr "3. Hazard Category Distribution" %}</h3><div style="height:220px;"><canvas id="chart-hazard-categories"></canvas></div></div>
+  <div class="card"><h3>{% tr "4. Critical vs Non-Critical Findings" %}</h3><div style="height:220px;"><canvas id="chart-critical-split"></canvas></div></div>
+  <div class="card"><h3>{% tr "5. Near Miss Trends" %}</h3><div style="height:220px;"><canvas id="chart-near-miss-trends"></canvas></div></div>
+  <div class="card"><h3>{% tr "6. Corrective Action Effectiveness" %}</h3><div style="height:220px;"><canvas id="chart-action-effectiveness"></canvas></div></div>
+  <div class="card"><h3>{% tr "7. Before / After Outcomes" %}</h3><div style="height:220px;"><canvas id="chart-before-after"></canvas></div></div>
+  <div class="card"><h3>{% tr "8. Repeated Hazard Trends" %}</h3><div style="height:220px;"><canvas id="chart-repeated-hazards"></canvas></div></div>
+  <div class="card"><h3>{% tr "9. Observation Quality Trends" %}</h3><div style="height:220px;"><canvas id="chart-observation-quality"></canvas></div></div>
+  <div class="card"><h3>{% tr "10. Activity Volume Over Time" %}</h3><div style="height:220px;"><canvas id="chart-cumulative-volume"></canvas></div></div>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+    <h2 style="margin:0;">{% tr "Recent Security & Account Audit Events" %}</h2>
+    <a href="{% url 'audit:list' %}" class="secondary">{% tr "View Full Audit Log" %}</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Timestamp" %}</th>
+          <th>{% tr "Actor" %}</th>
+          <th>{% tr "Role" %}</th>
+          <th>{% tr "Action" %}</th>
+          <th>{% tr "Target" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in recent_audit %}
+        <tr>
+          <td>{{ ev.created_at|date:"Y-m-d H:i:s" }}</td>
+          <td>{{ ev.actor_email|default:"system" }}</td>
+          <td>{{ ev.actor_role|default:"-" }}</td>
+          <td><code>{{ ev.action }}</code></td>
+          <td>{{ ev.target_type }} {{ ev.target_id|truncatechars:14 }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="muted">{% tr "No audit events recorded yet." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{% static 'vendor/chart.umd.min.js' %}" defer></script>
+  <script src="{% static 'js/dashboard-charts.js' %}" defer></script>
+{% endblock %}

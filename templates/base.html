@@ -1,0 +1,78 @@
+{% load static hse_i18n %}
+<!doctype html>
+<html lang="{{ current_lang|default:'en' }}" dir="{{ text_dir|default:'ltr' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#013d7d">
+  <title>{% block title %}{% tr "ORASCOM HSE Intelligence" %}{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/orascom-hse.css' %}">
+  <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
+</head>
+<body>
+  {% if request.user.is_authenticated and not request.user.must_change_password %}
+  <aside class="sidebar">
+    <a class="brand" href="{% url 'home' %}">
+      <img src="{% static 'img/orascom-logo.png' %}" alt="ORASCOM Construction" class="orascom-logo-sidebar">
+      <span class="brand-sub">{{ active_project.name }}</span>
+    </a>
+    <p class="nav-label">{{ role_label }}</p>
+    <nav aria-label="Primary Navigation">
+      {% for item in nav_items %}
+        <a href="{% url item.url_name %}"
+           class="nav-link {% if request.path|slice:':14' == item.prefix|slice:':14' %}active{% endif %}">
+          {{ item.label }}
+        </a>
+      {% endfor %}
+    </nav>
+    <div class="sidebar-footer">
+      <strong>{{ request.user.full_name }}</strong><br>
+      <span>{{ request.user.email }}</span><br>
+      <span class="badge badge-pending" style="margin-top:8px;">{{ ai_mode_label }}</span>
+    </div>
+  </aside>
+  <div class="main-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <img src="{% static 'img/orascom-logo-white.png' %}" alt="ORASCOM Construction" class="orascom-logo-img">
+        <a href="{% url 'station_diagrams:hub' %}" class="project-pill">
+          <span>{% tr "Current Project" %}: {{ active_project.name }}</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <form method="post" action="{% url 'set_language' %}" class="lang-switch" style="margin:0;">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button type="submit" name="lang" value="en" class="{% if current_lang == 'en' %}active{% endif %}">EN</button>
+          <button type="submit" name="lang" value="ar" class="{% if current_lang == 'ar' %}active{% endif %}">العربية</button>
+        </form>
+        <span class="role-pill">{{ role_label }}</span>
+        <a href="{% url 'notifications:list' %}" class="topbar-link">{% tr "Alerts" %}</a>
+        <span>{{ request.user.full_name }}</span>
+        <form method="post" action="{% url 'accounts:logout' %}" style="margin:0;">
+          {% csrf_token %}
+          <button type="submit" class="quiet">{% tr "Sign out" %}</button>
+        </form>
+      </div>
+    </header>
+    <main>
+      {% if messages %}
+        {% for msg in messages %}
+          <div class="alert alert-{{ msg.tags|default:'info' }}">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+    <footer>
+      <span>{% tr "ORASCOM HSE INTELLIGENCE · AHMED OMAR HASHEM STATION" %}</span>
+      <span>{{ ai_mode_label }} · {% tr "Human verification required" %}</span>
+    </footer>
+  </div>
+  {% else %}
+    {% block auth_content %}{% endblock %}
+  {% endif %}
+  <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+  <script src="{% static 'js/orascom-ui.js' %}" defer></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

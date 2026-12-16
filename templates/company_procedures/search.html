@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Hybrid Local RAG Search" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">LOCAL MULTILINGUAL HYBRID RETRIEVAL · {{ active_project.name }}</p>
+    <h1>{% tr "Hybrid Local RAG Search" %}</h1>
+    <p class="muted">Runs 100% locally on server CPU (Unicode BM25 + local dense vector RRF). No data is sent externally.</p>
+  </div>
+  <a href="{% url 'company_procedures:library' %}" class="secondary">← {% tr "ORASCOM Working Procedures Library" %}</a>
+</div>
+
+<div class="card">
+  <form method="get">
+    <label class="form-field">Safety Query (English or Arabic)
+      <input type="search" name="q" value="{{ query }}" placeholder="e.g. floor hole cover plywood guardrail or electrical cable in water" required>
+    </label>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:14px;">
+      <input type="checkbox" name="include_pending" {% if include_pending %}checked{% endif %} style="width:auto;">
+      <span>Manager Local Preview: include PENDING_CONTROLLED_COPY_VERIFICATION documents (local server processing)</span>
+    </label>
+    <button type="submit" class="primary">Search Local Index</button>
+  </form>
+</div>
+
+{% if query %}
+<div class="card">
+  <h3>Retrieved Excerpts ({{ results|length }})</h3>
+  {% for r in results %}
+    <div style="border-inline-start:3px solid var(--orascom-navy);background:var(--surface-alt);padding:12px 16px;margin-bottom:12px;border-radius:8px;">
+      <p class="small">
+        <strong>{{ r.item.document_code }} — {{ r.item.title }}</strong> (Rev {{ r.item.revision }}, Page {{ r.item.page }}) ·
+        RRF Score: <code>{{ r.score }}</code> ·
+        {% if r.item.approved %}<span class="badge badge-active">ACTIVE CONTROLLED</span>{% else %}<span class="badge badge-pending">PENDING VERIFICATION</span>{% endif %}
+      </p>
+      <p class="small">{{ r.item.text }}</p>
+    </div>
+  {% empty %}
+    <p class="muted small">No matching excerpts found. Enable "Manager Local Preview" above if procedures have not yet been verified active.</p>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

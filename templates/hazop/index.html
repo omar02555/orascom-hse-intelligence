@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "HAZOP Study" %} (IEC 61882) — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">PRESERVED TECHNICAL MODULE · IEC 61882 · {{ active_project.name }}</p>
+    <h1>{% tr "HAZOP Study" %}</h1>
+    <p class="muted">Process node &amp; parameter/guideword deviation studio with Orascom Excel and PDF exports.</p>
+  </div>
+</div>
+<div class="grid-2">
+  <div class="card">
+    <h3>Create HAZOP Study</h3>
+    <form method="post">
+      {% csrf_token %}
+      <label class="form-field">Study Title<input type="text" name="title" required></label>
+      <label class="form-field">Facility Type<input type="text" name="facility_type"></label>
+      <label class="form-field">Lifecycle Phase<input type="text" name="lifecycle_phase"></label>
+      <label class="form-field">Purpose &amp; Scope<textarea name="purpose" rows="2"></textarea></label>
+      <button type="submit" class="primary">Create HAZOP Study</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>Saved HAZOP Studies</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% tr "Title" %}</th><th>Nodes</th><th>Deviations</th><th>{% tr "Open" %}</th></tr></thead>
+        <tbody>
+          {% for s in studies %}
+          <tr>
+            <td><strong>{{ s.title }}</strong></td>
+            <td>{{ s.nodes.count }}</td>
+            <td>{{ s.deviations.count }}</td>
+            <td><a href="{% url 'hazop:detail' pk=s.id %}" class="secondary" style="padding:5px 12px;font-size:12px;">{% tr "Open" %}</a></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="muted">No HAZOP studies yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

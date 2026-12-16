@@ -1,0 +1,172 @@
+from __future__ import annotations
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse, HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
+
+from apps.audit.services import log_audit_event
+from apps.risk_assessment.engine import (
+    MatrixNotActiveError,
+    calculate_hse_p04_risk,
+    get_or_create_default_matrix,
+)
+
+from .exports import export_hazop_excel_bytes, export_hazop_pdf_bytes
+from .models import HazopDeviation, HazopNode, HazopStudy
+
+
+@login_required
+def hazop_index_view(request):
+    studies = HazopStudy.objects.for_user(request.user).prefetch_related("nodes", "deviations")
+    if request.method == "POST":
+        title = request.POST.get("title", "").strip()
+        if len(title) < 3:
+            messages.error(request, "HAZOP study title is required.")
+            return redirect("hazop:index")
+        study = HazopStudy.objects.create(
+            owner=request.user,
+            title=title[:200],
+            study_description=request.POST.get("study_description", "").strip(),
+            purpose=request.POST.get("purpose", "").strip(),
+            scope_in=request.POST.get("scope_in", "").strip(),
+            scope_out=request.POST.get("scope_out", "").strip(),
+            facility_type=request.POST.get("facility_type", "").strip()[:200],
+            lifecycle_phase=request.POST.get("lifecycle_phase", "").strip()[:200],
+            pnid_information=request.POST.get("pnid_information", "").strip(),
+            pnid_equipment=request.POST.get("pnid_equipment", "").strip(),
+            pnid_control_loops=request.POST.get("pnid_control_loops", "").strip(),
+        )
+        log_audit_event(
+            action="HAZOP_STUDY_CREATED",
+            actor=request.user,
+            target_type="hazop_study",
+            target_id=str(study.id),
+            request=request,
+        )
+        messages.success(request, f"HAZOP study '{study.title}' created.")
+        return redirect("hazop:detail", pk=study.id)
+
+    return render(request, "hazop/index.html", {"studies": studies[:50]})
+
+
+@login_required
+def hazop_detail_view(request, pk):
+    study = get_object_or_404(HazopStudy.objects.select_related("owner"), pk=pk)
+    if not request.user.is_hse_manager and study.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    matrix = get_or_create_default_matrix()
+
+    if request.method == "POST":
+        action_mode = request.POST.get("form_action", "add_deviation")
+        if action_mode == "add_node":
+            desc = request.POST.get("node_description", "").strip()
+            if not desc:
+                messages.error(request, "Node description is required.")
+                return redirect("hazop:detail", pk=study.id)
+            next_n = study.nodes.count() + 1
+            HazopNode.objects.create(
+                study=study,
+                node_id=f"N-{next_n:03d}",
+                description=desc[:300],
+                boundary_from=request.POST.get("boundary_from", "").strip()[:200],
+                boundary_to=request.POST.get("boundary_to", "").strip()[:200],
+                operating_mode=request.POST.get("operating_mode", "").strip() or "Normal",
+            )
+            messages.success(request, f"Process node N-{next_n:03d} added.")
+            return redirect("hazop:detail", pk=study.id)
+
+        parameter = request.POST.get("parameter", "").strip()
+        guideword = request.POST.get("guideword", "").strip()
+        design_intent = request.POST.get("design_intent", "").strip()
+        if not parameter or not guideword or not design_intent:
+            messages.error(request, "Parameter, Guideword, and Design Intent are required.")
+            return redirect("hazop:detail", pk=study.id)
+
+        node_obj = None
+        node_pk = request.POST.get("node_pk", "").strip()
+        if node_pk:
+            node_obj = study.nodes.filter(pk=node_pk).first()
+
+        next_d = study.deviations.count() + 1
+        d_id = f"D-{next_d:03d}"
+        unconfigured = {"likelihood": None, "severity": "NOT_CONFIGURED", "risk": "NOT_CONFIGURED", "level": "NOT_CONFIGURED"}
+        initial_risk = dict(unconfigured)
+        current_risk = dict(unconfigured)
+        residual_risk = dict(unconfigured)
+
+        if matrix.production_scoring_active:
+            try:
+                i_l = int(request.POST.get("initial_likelihood", "0"))
+                i_s = int(request.POST.get("initial_severity", "0"))
+                r_l = int(request.POST.get("residual_likelihood", "0"))
+                r_s = int(request.POST.get("residual_severity", "0"))
+                i_res = calculate_hse_p04_risk(i_l, i_s, matrix)
+                r_res = calculate_hse_p04_risk(r_l, r_s, matrix)
+                initial_risk = {"likelihood": i_res.likelihood, "severity": str(i_res.severity), "risk": str(i_res.score), "level": i_res.band_code}
+                current_risk = dict(initial_risk)
+                residual_risk = {"likelihood": r_res.likelihood, "severity": str(r_res.severity), "risk": str(r_res.score), "level": r_res.band_code}
+            except (ValueError, MatrixNotActiveError) as exc:
+                messages.error(request, str(exc))
+                return redirect("hazop:detail", pk=study.id)
+
+        HazopDeviation.objects.create(
+            study=study,
+            node=node_obj,
+            node_id_label=node_obj.node_id if node_obj else "N-001",
+            node_description=node_obj.description if node_obj else "Primary Process Node",
+            deviation_id=d_id,
+            parameter=parameter[:80],
+            guideword=guideword[:80],
+            deviation=f"{guideword} {parameter}".strip()[:160],
+            design_intent=design_intent,
+            causes=[c.strip() for c in request.POST.get("causes", "").splitlines() if c.strip()] or ["Deviation cause"],
+            consequences_unmitigated=request.POST.get("consequences_unmitigated", "").strip() or "Unmitigated consequence",
+            mah_candidate=request.POST.get("mah_candidate") == "on",
+            existing_safeguards=[s.strip() for s in request.POST.get("existing_safeguards", "").splitlines() if s.strip()],
+            recommendations=[r.strip() for r in request.POST.get("recommendations", "").splitlines() if r.strip()] or ["Add engineered safeguard"],
+            risk_scoring_status=matrix.configuration_status,
+            initial_risk=initial_risk,
+            current_risk=current_risk,
+            residual_risk=residual_risk,
+            action_party=request.POST.get("action_party", "").strip(),
+            remarks=request.POST.get("remarks", "").strip(),
+        )
+        messages.success(request, f"HAZOP deviation {d_id} added.")
+        return redirect("hazop:detail", pk=study.id)
+
+    return render(
+        request,
+        "hazop/detail.html",
+        {
+            "study": study,
+            "nodes": study.nodes.all(),
+            "deviations": study.deviations.all(),
+            "matrix": matrix,
+        },
+    )
+
+
+@login_required
+def hazop_export_excel_view(request, pk):
+    study = get_object_or_404(HazopStudy, pk=pk)
+    if not request.user.is_hse_manager and study.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    data = export_hazop_excel_bytes(study)
+    resp = HttpResponse(
+        data,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    resp["Content-Disposition"] = f'attachment; filename="HAZOP_{study.id}.xlsx"'
+    return resp
+
+
+@login_required
+def hazop_export_pdf_view(request, pk):
+    study = get_object_or_404(HazopStudy, pk=pk)
+    if not request.user.is_hse_manager and study.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    data = export_hazop_pdf_bytes(study)
+    resp = HttpResponse(data, content_type="application/pdf")
+    resp["Content-Disposition"] = f'attachment; filename="HAZOP_{study.id}.pdf"'
+    return resp

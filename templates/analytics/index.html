@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Corporate Analytics — ORASCOM HSE Intelligence{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">REAL-DATABASE METRICS</p>
+    <h1>Corporate HSE Analytics</h1>
+    <p class="muted">Summary metrics computed exclusively from recorded database activities.</p>
+  </div>
+  <a href="{% url 'manager:dashboard' %}" class="secondary">Open 10-Chart Dashboard</a>
+</div>
+<div class="metrics">
+  {% for k, v in kpis.items %}
+    <div class="metric"><span>{{ k }}</span><strong>{{ v }}</strong></div>
+  {% endfor %}
+</div>
+{% endblock %}

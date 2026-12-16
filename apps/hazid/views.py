@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse, HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
+
+from apps.audit.services import log_audit_event
+from apps.risk_assessment.engine import (
+    MatrixNotActiveError,
+    calculate_hse_p04_risk,
+    get_or_create_default_matrix,
+)
+
+from .exports import export_hazid_excel_bytes, export_hazid_pdf_bytes
+from .models import HazidHazard, HazidStudy
+
+
+@login_required
+def hazid_index_view(request):
+    studies = HazidStudy.objects.for_user(request.user).prefetch_related("hazards")
+    if request.method == "POST":
+        title = request.POST.get("title", "").strip()
+        if len(title) < 3:
+            messages.error(request, "Study title is required.")
+            return redirect("hazid:index")
+        study = HazidStudy.objects.create(
+            owner=request.user,
+            title=title[:200],
+            executive_summary=request.POST.get("executive_summary", "").strip(),
+            purpose=request.POST.get("purpose", "").strip(),
+            scope=request.POST.get("scope", "").strip(),
+            process_design_parameters=request.POST.get("process_design_parameters", "").strip(),
+            material_hazard_data=request.POST.get("material_hazard_data", "").strip(),
+            key_instrument_list=request.POST.get("key_instrument_list", "").strip(),
+            organizational_context=request.POST.get("organizational_context", "").strip(),
+        )
+        log_audit_event(
+            action="HAZID_STUDY_CREATED",
+            actor=request.user,
+            target_type="hazid_study",
+            target_id=str(study.id),
+            request=request,
+        )
+        messages.success(request, f"HAZID study '{study.title}' created.")
+        return redirect("hazid:detail", pk=study.id)
+
+    return render(request, "hazid/index.html", {"studies": studies[:50]})
+
+
+@login_required
+def hazid_detail_view(request, pk):
+    study = get_object_or_404(HazidStudy.objects.select_related("owner"), pk=pk)
+    if not request.user.is_hse_manager and study.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    matrix = get_or_create_default_matrix()
+
+    if request.method == "POST":
+        guideword = request.POST.get("guideword", "").strip()
+        desc = request.POST.get("hazard_description", "").strip()
+        if not guideword or not desc:
+            messages.error(request, "Guideword and Hazard Description are required.")
+            return redirect("hazid:detail", pk=study.id)
+
+        next_num = study.hazards.count() + 1
+        h_no = f"H-{next_num:03d}"
+        recs = [r.strip() for r in request.POST.get("recommendations", "").splitlines() if r.strip()] or ["Verify safeguards"]
+
+        kwargs = {
+            "study": study,
+            "h_no": h_no,
+            "guideword": guideword[:120],
+            "hazard_description": desc,
+            "source_location": request.POST.get("source_location", "").strip() or "Site Work Area",
+            "company_specific_source": request.POST.get("company_specific_source", "").strip(),
+            "possible_causes": request.POST.get("possible_causes", "").strip() or "Operational deviation",
+            "top_event": request.POST.get("top_event", "").strip() or "Loss of control",
+            "consequences": request.POST.get("consequences", "").strip() or "Potential harm",
+            "assess_for": request.POST.get("assess_for", "").strip() or "People, Assets",
+            "mah": "Yes" if request.POST.get("mah") == "Yes" else "No",
+            "existing_controls": request.POST.get("existing_controls", "").strip(),
+            "recommendations": recs,
+            "action_party": request.POST.get("action_party", "").strip(),
+            "risk_scoring_status": matrix.configuration_status,
+        }
+
+        if matrix.production_scoring_active:
+            try:
+                i_l = int(request.POST.get("initial_likelihood", "0"))
+                i_s = int(request.POST.get("initial_severity", "0"))
+                r_l = int(request.POST.get("residual_likelihood", "0"))
+                r_s = int(request.POST.get("residual_severity", "0"))
+                i_res = calculate_hse_p04_risk(i_l, i_s, matrix)
+                r_res = calculate_hse_p04_risk(r_l, r_s, matrix)
+                kwargs.update({
+                    "initial_likelihood": i_res.likelihood,
+                    "initial_severity": i_res.severity,
+                    "initial_ranking": f"{i_res.score} ({i_res.band_code})",
+                    "current_likelihood": i_res.likelihood,
+                    "current_severity": i_res.severity,
+                    "current_ranking": f"{i_res.score} ({i_res.band_code})",
+                    "residual_likelihood": r_res.likelihood,
+                    "residual_severity": r_res.severity,
+                    "residual_ranking": f"{r_res.score} ({r_res.band_code})",
+                })
+            except (ValueError, MatrixNotActiveError) as exc:
+                messages.error(request, str(exc))
+                return redirect("hazid:detail", pk=study.id)
+
+        HazidHazard.objects.create(**kwargs)
+        messages.success(request, f"HAZID entry {h_no} added.")
+        return redirect("hazid:detail", pk=study.id)
+
+    return render(
+        request,
+        "hazid/detail.html",
+        {"study": study, "hazards": study.hazards.all(), "matrix": matrix},
+    )
+
+
+@login_required
+def hazid_export_excel_view(request, pk):
+    study = get_object_or_404(HazidStudy, pk=pk)
+    if not request.user.is_hse_manager and study.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    data = export_hazid_excel_bytes(study)
+    resp = HttpResponse(
+        data,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    resp["Content-Disposition"] = f'attachment; filename="HAZID_{study.id}.xlsx"'
+    return resp
+
+
+@login_required
+def hazid_export_pdf_view(request, pk):
+    study = get_object_or_404(HazidStudy, pk=pk)
+    if not request.user.is_hse_manager and study.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    data = export_hazid_pdf_bytes(study)
+    resp = HttpResponse(data, content_type="application/pdf")
+    resp["Content-Disposition"] = f'attachment; filename="HAZID_{study.id}.pdf"'
+    return resp

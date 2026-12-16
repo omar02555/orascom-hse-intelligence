@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Near Miss Reporting" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "PROACTIVE REPORTING · HSE-P-52" %} · {{ active_project.name }}</p>
+    <h1>{% tr "Near Miss Reporting" %}</h1>
+    <p class="muted">{% tr "Submit Near Miss photographic evidence linked to Ahmed Omar Hashem Station sectors or any custom location." %}</p>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>{% tr "Submit Near Miss Report" %}</h2>
+    <p class="small" style="font-weight:600;margin-bottom:8px;">{% tr "Quick Select — Ahmed Omar Hashem Station Sector" %}</p>
+    <div class="sector-chips">
+      {% for sec in station_sectors %}
+        <button type="button" class="sector-chip" data-fill-location="{{ sec.location_value }}">{{ sec.label }}</button>
+      {% endfor %}
+    </div>
+    {% if form.non_field_errors %}
+      <div class="alert alert-error">{{ form.non_field_errors }}</div>
+    {% endif %}
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      {% for field in form %}
+        <label class="form-field">{{ field.label }}{{ field }}{{ field.errors }}</label>
+      {% endfor %}
+      <div class="actions-row" style="margin-top:10px;">
+        <button type="submit" name="open_print_form" value="1" class="primary" style="flex:1;">🖨 {% tr "Submit & Open Print-Ready Form" %}</button>
+        <button type="submit" class="secondary">{% tr "Submit Near Miss Report →" %}</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>{% tr "Recorded Near Miss Reports" %}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>{% tr "Title" %}</th>
+            <th>{% tr "Engineer" %}</th>
+            <th>{% tr "Occurred" %}</th>
+            <th>{% tr "Status" %}</th>
+            <th>{% tr "Actions" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for rep in reports %}
+          <tr>
+            <td><a href="{% url 'observations:detail' pk=rep.activity.id %}"><strong>{{ rep.activity.title }}</strong></a></td>
+            <td>{{ rep.activity.engineer.full_name }}</td>
+            <td>{{ rep.occurred_at|date:"Y-m-d H:i" }}</td>
+            <td><span class="badge badge-pending">{{ rep.activity.get_status_display }}</span></td>
+            <td>
+              <div class="actions-row" style="gap:6px;">
+                <a href="{% url 'near_miss:print_form' pk=rep.id %}" class="primary" style="padding:4px 10px;font-size:11px;">🖨 Print</a>
+                <a href="{% url 'near_miss:export_docx' pk=rep.id %}" class="secondary" style="padding:4px 10px;font-size:11px;">DOCX</a>
+                <a href="{% url 'near_miss:export_pdf' pk=rep.id %}" class="secondary" style="padding:4px 10px;font-size:11px;">PDF</a>
+              </div>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="muted">{% tr "No Near Miss reports recorded yet." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

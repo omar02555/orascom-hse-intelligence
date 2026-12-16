@@ -1,0 +1,142 @@
+{% load static %}
+<!doctype html>
+<html lang="{{ report.lang }}" dir="{{ report.dir }}">
+<head>
+  <meta charset="utf-8">
+  <title>{{ report.report_title }} — {{ report.reference_code }}</title>
+  <link rel="stylesheet" href="{% static 'css/orascom-hse.css' %}">
+  <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
+</head>
+<body class="print-body">
+  <div class="print-toolbar no-print">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <a href="{% url 'observations:detail' pk=activity.id %}" class="secondary">← Back to Observation</a>
+      <a href="?report_lang=ar" class="btn {% if report.lang == 'ar' %}primary{% else %}secondary{% endif %}">التقرير الرسمي بالعربية</a>
+      <a href="?report_lang=en" class="btn {% if report.lang == 'en' %}primary{% else %}secondary{% endif %}">Official Report (English)</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <button type="button" class="primary" data-print-page="1">🖨 Print / Save as PDF</button>
+      <a href="{% url 'observations:official_report_pdf' pk=activity.id %}?report_lang={{ report.lang }}" class="secondary">⬇ PDF</a>
+      <a href="{% url 'observations:official_report_docx' pk=activity.id %}?report_lang={{ report.lang }}" class="secondary">⬇ Word (.docx)</a>
+    </div>
+  </div>
+
+  <article class="a4-print-sheet">
+    <header class="official-sheet-header">
+      <div>
+        <img src="{% static 'img/orascom-logo.png' %}" alt="ORASCOM Construction" style="height:42px;width:auto;">
+      </div>
+      <div style="text-align:end;">
+        <div style="font-size:12px;font-weight:700;color:#013d7d;">{{ report.company_header }}</div>
+        <h2 style="margin:4px 0 0;font-size:18px;color:#1d1d1f;">{{ report.report_title }}</h2>
+      </div>
+    </header>
+
+    <table class="official-meta-table">
+      <tbody>
+        <tr>
+          <th>{{ report.labels.ref }}</th><td><code>{{ report.reference_code }}</code></td>
+          <th>{{ report.labels.date }}</th><td>{{ activity.created_at|date:"Y-m-d H:i" }}</td>
+        </tr>
+        <tr>
+          <th>{{ report.labels.project_no }}</th><td>{{ report.project_no }}</td>
+          <th>{{ report.labels.project }}</th><td>{{ report.project_name }}</td>
+        </tr>
+        <tr>
+          <th>{{ report.labels.location }}</th><td>{{ report.location }}</td>
+          <th>{{ report.labels.prepared_by }}</th><td>{{ activity.engineer.full_name }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p style="font-weight:700;margin:14px 0 6px;">{{ report.recipient_salutation }}</p>
+    <p style="margin:0 0 14px;line-height:1.65;">{{ report.formal_preamble }}</p>
+
+    <h3 class="official-sec-title">{{ report.labels.findings_heading }}</h3>
+    <table class="official-data-table">
+      <thead>
+        <tr>
+          <th style="width:40px;">{{ report.labels.col_no }}</th>
+          <th>{{ report.labels.col_hazard }}</th>
+          <th style="width:95px;">{{ report.labels.col_severity }}</th>
+          <th>{{ report.labels.col_obs }}</th>
+          <th>{{ report.labels.col_action }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in report.hazard_rows %}
+        <tr>
+          <td>{{ row.index }}</td>
+          <td><strong>{{ row.title }}</strong></td>
+          <td><strong>{{ row.severity }}</strong></td>
+          <td>{{ row.observation }}<br><span class="muted">{{ row.consequences }}</span></td>
+          <td>{{ row.directive }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5">No hazards documented.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h3 class="official-sec-title">{{ report.labels.directives_heading }}</h3>
+    <ol style="padding-inline-start:20px;line-height:1.65;">
+      {% for d in report.directive_rows %}
+      <li style="margin-bottom:8px;">
+        <strong>{{ d.title }}</strong> ({{ d.tier }})<br>
+        <span>{{ d.steps|join:" — " }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+
+    {% if media_items %}
+    <h3 class="official-sec-title">{{ report.labels.evidence_heading }}</h3>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px;">
+      {% for m in media_items %}
+      <div style="border:1px solid #cbd5e1;padding:6px;border-radius:6px;max-width:300px;">
+        <img src="{% url 'observations:private_media' media_id=m.id %}" alt="{{ m.media_role }}" style="width:100%;max-height:210px;object-fit:contain;">
+        <div style="font-size:11px;color:#475569;margin-top:4px;">{{ m.get_media_role_display }} · {{ m.created_at|date:"Y-m-d" }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="callout" style="margin:14px 0;background:#f8fafc;border:1px solid #cbd5e1;">
+      <strong>{{ report.closing_clause }}</strong>
+    </div>
+
+    <h3 class="official-sec-title">{{ report.labels.signatures_heading }}</h3>
+    <table class="official-data-table">
+      <thead>
+        <tr>
+          <th></th>
+          <th>{{ report.labels.sig_name }}</th>
+          <th>{{ report.labels.sig_sign }}</th>
+          <th>{{ report.labels.sig_date }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>{{ report.labels.role_eng }}</th>
+          <td>{{ activity.engineer.full_name }}</td>
+          <td></td>
+          <td>{{ activity.created_at|date:"Y-m-d" }}</td>
+        </tr>
+        <tr>
+          <th>{{ report.labels.role_mgr }}</th>
+          <td>Eng. Nader Mohamed</td>
+          <td></td>
+          <td></td>
+        </tr>
+        <tr>
+          <th>{{ report.labels.role_site }}</th>
+          <td>Eng. John Zarif</td>
+          <td></td>
+          <td></td>
+        </tr>
+      </tbody>
+    </table>
+  </article>
+
+  <script src="{% static 'js/orascom-ui.js' %}" defer></script>
+</body>
+</html>

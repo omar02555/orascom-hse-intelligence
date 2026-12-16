@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ assessment.title }} — Risk Assessment{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">RISK ASSESSMENT</p>
+    <h1>{{ assessment.title }}</h1>
+    <p class="muted">{{ assessment.activity_type }} {% if assessment.location %}· {{ assessment.location }}{% endif %}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'risk_assessment:export_excel' pk=assessment.id %}" class="secondary">Export Excel</a>
+    <a href="{% url 'risk_assessment:index' %}" class="secondary">← Back</a>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Add Hazard Row</h3>
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-grid">
+      <label class="form-field">Activity Step<input type="text" name="activity_step" required></label>
+      <label class="form-field">Potential Hazard<input type="text" name="potential_hazard" required></label>
+      <label class="form-field">Causes (one per line)<textarea name="causes" rows="2"></textarea></label>
+      <label class="form-field">Consequences<textarea name="consequences" rows="2"></textarea></label>
+      <label class="form-field">Existing Controls<textarea name="existing_controls" rows="2"></textarea></label>
+      <label class="form-field">Recommended Control<textarea name="recommended_control" rows="2" required></textarea></label>
+    </div>
+    {% if matrix.production_scoring_active %}
+      <div class="form-grid">
+        <label class="form-field">Unmitigated Likelihood (1-5)<input type="number" name="unmitigated_likelihood" min="1" max="5" required></label>
+        <label class="form-field">Unmitigated Severity (1-5)<input type="number" name="unmitigated_severity" min="1" max="5" required></label>
+        <label class="form-field">Controlled Likelihood (1-5)<input type="number" name="controlled_likelihood" min="1" max="5" required></label>
+        <label class="form-field">Controlled Severity (1-5)<input type="number" name="controlled_severity" min="1" max="5" required></label>
+      </div>
+    {% endif %}
+    <button type="submit" class="primary">Add Hazard</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3>Hazard Register ({{ hazards|length }})</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Step</th><th>Hazard</th><th>Recommended Control</th><th>Unmitigated</th><th>Controlled</th></tr></thead>
+      <tbody>
+        {% for h in hazards %}
+        <tr>
+          <td>{{ h.activity_step }}</td>
+          <td><strong>{{ h.potential_hazard }}</strong></td>
+          <td>{{ h.recommended_control }}</td>
+          <td>
+            {% if h.unmitigated_score %}
+              <span class="badge {% if h.unmitigated_band == 'LOW' %}risk-pill-low{% elif h.unmitigated_band == 'MEDIUM' %}risk-pill-medium{% else %}risk-pill-high{% endif %}">{{ h.unmitigated_score }} ({{ h.unmitigated_band }})</span>
+            {% else %}{{ h.risk_scoring_status }}{% endif %}
+          </td>
+          <td>
+            {% if h.controlled_score %}
+              <span class="badge {% if h.controlled_band == 'LOW' %}risk-pill-low{% elif h.controlled_band == 'MEDIUM' %}risk-pill-medium{% else %}risk-pill-high{% endif %}">{{ h.controlled_score }} ({{ h.controlled_band }})</span>
+            {% else %}{{ h.risk_scoring_status }}{% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="muted">No hazards added yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Risk Assessment" %} (HSE-P-04) — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">PRESERVED TECHNICAL MODULE · HSE-P-04 REV 03 · {{ active_project.name }}</p>
+    <h1>{% tr "Risk Assessment" %}</h1>
+    <p class="muted">Deterministic 5×5 Risk Matrix scoring computed in Python backend only.</p>
+  </div>
+</div>
+
+{% if not matrix.production_scoring_active %}
+<div class="callout warn">
+  <strong>Scoring Locked ({{ matrix.configuration_status }}):</strong>
+  HSE-P-04 Rev 03 defines 4 severity receptors (People, Assets, Environment, Reputation) without specifying composite aggregation.
+  Quantitative scoring remains disabled until verified and activated by the HSE Manager.
+</div>
+{% else %}
+<div class="callout">
+  <strong>Scoring Active:</strong> Controlled copy verified ({{ matrix.receptor_aggregation_policy }}).
+</div>
+{% endif %}
+
+{% if request.user.is_hse_manager and not matrix.production_scoring_active %}
+<div class="card">
+  <h3>HSE Manager Governance Activation</h3>
+  <form method="post" action="{% url 'risk_assessment:activate_matrix' %}">
+    {% csrf_token %}
+    <label class="form-field">Composite Receptor Aggregation Policy
+      <select name="receptor_aggregation_policy" required>
+        <option value="MAX_WORST_CASE">Worst-Case Max Across Receptors</option>
+        <option value="SINGLE_SELECTED_SEVERITY">Assessor-Selected Composite Severity</option>
+      </select>
+    </label>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:14px;">
+      <input type="checkbox" name="controlled_copy_confirmed" style="width:auto;" required>
+      <span>Confirm HSE-P-04 Rev 03 is verified controlled copy under HSE-P-80.</span>
+    </label>
+    <button type="submit" class="primary">Verify &amp; Activate Deterministic Scoring</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h3>Create New Risk Assessment</h3>
+    <p class="small" style="font-weight:600;margin-bottom:8px;">{% tr "Quick Select — Ahmed Omar Hashem Station Sector" %}</p>
+    <div class="sector-chips">
+      {% for sec in station_sectors %}
+        <button type="button" class="sector-chip" data-fill-location="{{ sec.location_value }}">{{ sec.label }}</button>
+      {% endfor %}
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Title" %}<input type="text" name="title" required minlength="3"></label>
+      <label class="form-field">{% tr "Activity Type" %}<input type="text" name="activity_type" placeholder="e.g. Steel Erection / Excavation"></label>
+      <label class="form-field">Optional Work Location<input type="text" name="location"></label>
+      <label class="form-field">Description<textarea name="description" rows="3"></textarea></label>
+      <button type="submit" class="primary">Create Assessment</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>Saved Risk Assessments</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% tr "Title" %}</th><th>Hazards</th><th>Created</th><th>{% tr "Open" %}</th></tr></thead>
+        <tbody>
+          {% for a in assessments %}
+          <tr>
+            <td><strong>{{ a.title }}</strong></td>
+            <td>{{ a.hazards.count }}</td>
+            <td>{{ a.created_at|date:"Y-m-d" }}</td>
+            <td><a href="{% url 'risk_assessment:detail' pk=a.id %}" class="secondary" style="padding:5px 12px;font-size:12px;">{% tr "Open" %}</a></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="muted">No risk assessments recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="page-heading" style="margin-bottom:12px;">
+    <div>
+      <p class="eyebrow">ORASCOM CONSTRUCTION · HSE-P-04 REV 03 (PP. 8–9)</p>
+      <h2 style="margin-bottom:4px;">{% tr "HSE-P-04 Rev 03 — Detailed 5×5 Risk Assessment Matrix" %}</h2>
+      <p class="muted small" style="margin:0;">People · Assets · Environment · Reputation × Increasing Likelihood (1–5)</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="hse-matrix-table">
+      <thead>
+        <tr>
+          <th rowspan="2" style="min-width:95px;">Severity<br><span class="fine">الشدة</span></th>
+          <th colspan="4">Consequence Receptors · <span class="fine">المتضررون</span></th>
+          <th colspan="5">Increasing Likelihood (1–5) · <span class="fine">الاحتمالية</span></th>
+        </tr>
+        <tr>
+          <th>People<br><span class="fine">الأفراد</span></th>
+          <th>Assets<br><span class="fine">الممتلكات</span></th>
+          <th>Environment<br><span class="fine">البيئة</span></th>
+          <th>Reputation<br><span class="fine">السمعة</span></th>
+          {% for l in lik_cols %}
+            <th style="min-width:86px;text-align:center;">
+              <strong>{{ l.level }}</strong><br>
+              <span class="fine">{% if current_lang == 'ar' %}{{ l.description_ar }}{% else %}{{ l.description }}{% endif %}</span>
+            </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in matrix_rows %}
+        <tr>
+          <td>
+            <strong>{{ row.level }}. {{ row.label }}</strong>
+            {% if current_lang == 'ar' %}<br><span class="fine">{{ row.label_ar }}</span>{% endif %}
+          </td>
+          <td class="small">{% if current_lang == 'ar' %}{{ row.people_ar }}{% else %}{{ row.people }}{% endif %}</td>
+          <td class="small">{% if current_lang == 'ar' %}{{ row.assets_ar }}{% else %}{{ row.assets }}{% endif %}</td>
+          <td class="small">{% if current_lang == 'ar' %}{{ row.environment_ar }}{% else %}{{ row.environment }}{% endif %}</td>
+          <td class="small">{% if current_lang == 'ar' %}{{ row.reputation_ar }}{% else %}{{ row.reputation }}{% endif %}</td>
+          {% for cell in row.cells %}
+            <td class="{{ cell.css_class }}" style="text-align:center;">
+              <strong style="font-size:16px;display:block;">{{ cell.score }}</strong>
+              <span style="font-size:9.5px;font-weight:700;">{{ cell.band }}</span>
+            </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="fine" style="margin-top:8px;">*PTD = Permanent Total Disability (العجز الكلي الدائم)</p>
+
+  <div class="risk-legend-grid">
+    {% for band in risk_bands_legend %}
+      <div class="risk-legend-card {{ band.css_class }}">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong>{{ band.range }} — {% if current_lang == 'ar' %}{{ band.title_ar }}{% else %}{{ band.title }}{% endif %}</strong>
+        </div>
+        <p class="small" style="margin:0;">{% if current_lang == 'ar' %}{{ band.guidance_ar }}{% else %}{{ band.guidance }}{% endif %}</p>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

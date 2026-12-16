@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "System Audit Trail" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">IMMUTABLE SECURITY LEDGER · {{ active_project.name }}</p>
+    <h1>{% tr "System Audit Trail" %}</h1>
+    <p class="muted">Append-only record of authentication, account lifecycle, and access events.</p>
+  </div>
+</div>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Timestamp" %}</th>
+          <th>{% tr "Actor" %}</th>
+          <th>{% tr "Role" %}</th>
+          <th>{% tr "Action" %}</th>
+          <th>{% tr "Target" %}</th>
+          <th>IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in events %}
+        <tr>
+          <td>{{ ev.created_at|date:"Y-m-d H:i:s" }}</td>
+          <td>{{ ev.actor_email|default:"system" }}</td>
+          <td>{{ ev.actor_role|default:"-" }}</td>
+          <td><code>{{ ev.action }}</code></td>
+          <td>{{ ev.target_type }} {{ ev.target_id|truncatechars:14 }}</td>
+          <td>{{ ev.ip_address|default:"-" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="muted">No audit events recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

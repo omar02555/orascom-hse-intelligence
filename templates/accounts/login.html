@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% load static hse_i18n %}
+{% block title %}{% tr "Sign in to ORASCOM HSE" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block auth_content %}
+<section class="login-shell">
+  <div class="login-story">
+    <div class="brand-logo-wrap">
+      <img src="{% static 'img/orascom-logo-white.png' %}" alt="ORASCOM Construction" class="orascom-logo-img" style="height:40px;">
+    </div>
+    <p class="eyebrow">{% tr "EVIDENCE-BASED SAFETY INTELLIGENCE" %}</p>
+    <h1>{% tr "A clearer view." %}<br>{% tr "A safer site." %}</h1>
+    <p>{% tr "Submit site observations and Near Miss evidence, receive ORASCOM HSE Intelligence safety recommendations, and review verified closures." %}</p>
+    <div class="project-spotlight">
+      <span style="font-size:10px;letter-spacing:0.12em;color:#2997ff;font-weight:700;text-transform:uppercase;">{% tr "ACTIVE PROJECT" %}</span>
+      <strong>{{ active_project.name }}</strong>
+    </div>
+    <div class="story-bottom">
+      <span>{% tr "01 / OBSERVE" %}</span>
+      <span>{% tr "02 / ANALYZE" %}</span>
+      <span>{% tr "03 / VERIFY" %}</span>
+    </div>
+  </div>
+  <div class="login-panel">
+    <div class="login-panel-header">
+      <img src="{% static 'img/orascom-logo.png' %}" alt="ORASCOM Construction" class="orascom-logo-img" style="height:28px;">
+      <form method="post" action="{% url 'set_language' %}" class="lang-switch light-bg" style="margin:0;">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" name="lang" value="en" class="{% if current_lang == 'en' %}active{% endif %}">EN</button>
+        <button type="submit" name="lang" value="ar" class="{% if current_lang == 'ar' %}active{% endif %}">العربية</button>
+      </form>
+    </div>
+    <div class="tag">{% tr "RESTRICTED ENTERPRISE ACCESS" %}</div>
+    <h2>{% tr "Sign in to ORASCOM HSE" %}</h2>
+    <p class="muted">{% tr "Use your registered email address and password. Public registration is disabled." %}</p>
+
+    {% if suspended_notice %}
+      <div class="alert alert-error">{% tr "Your account has been suspended. Contact the HSE Manager." %}</div>
+    {% endif %}
+
+    {% if form.non_field_errors %}
+      <div class="alert alert-error">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <form method="post" action="{% url 'accounts:login' %}">
+      {% csrf_token %}
+      <label class="form-field">
+        {{ form.email.label|tr_val:current_lang }}
+        {{ form.email }}
+        {{ form.email.errors }}
+      </label>
+      <label class="form-field">
+        {{ form.password.label|tr_val:current_lang }}
+        {{ form.password }}
+        {{ form.password.errors }}
+      </label>
+      <button type="submit" class="primary">{% tr "Sign in →" %}</button>
+    </form>
+    <p class="fine">{% tr "Engineer accounts are provisioned exclusively by the HSE Manager. Initial temporary passwords must be changed on first login." %}</p>
+  </div>
+</section>
+{% endblock %}

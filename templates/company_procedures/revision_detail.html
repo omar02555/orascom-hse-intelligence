@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ revision.procedure.document_code }} — ORASCOM HSE Intelligence{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">PROCEDURE REVISION INSPECTION</p>
+    <h1>{{ revision.procedure.document_code }} — {{ revision.procedure.title }}</h1>
+    <p class="muted">Source file: <code>{{ revision.source_filename }}</code> · SHA-256: <code>{{ revision.sha256|truncatechars:20 }}</code></p>
+  </div>
+  <a href="{% url 'company_procedures:library' %}" class="secondary">← Back to Library</a>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>Controlled Copy Verification</h3>
+    <p class="small"><strong>Revision:</strong> {{ revision.revision_label }}</p>
+    <p class="small"><strong>Issue Date:</strong> {{ revision.issue_date_label|default:"Verify inside file" }}</p>
+    <p class="small"><strong>Pages:</strong> {{ revision.page_count|default:"Unpaginated Word file" }}</p>
+    <p class="small"><strong>Extraction Status:</strong> <code>{{ revision.extraction_status }}</code></p>
+    <p class="small"><strong>Verification Status:</strong> <span class="badge {% if revision.is_current_active %}badge-active{% else %}badge-pending{% endif %}">{{ revision.verification_status }}</span></p>
+    {% if revision.discrepancy_note %}
+      <div class="callout warn"><strong>Discrepancy Flagged:</strong> {{ revision.discrepancy_note }}</div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>Manager Verification Action</h3>
+    {% if not revision.is_current_active %}
+      <form method="post" action="{% url 'company_procedures:approve_revision' rev_id=revision.id %}">
+        {% csrf_token %}
+        <label class="form-field">Verified Revision Label
+          <input type="text" name="verified_revision" value="{{ revision.revision_label }}" required maxlength="80">
+        </label>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-bottom:14px;">
+          <input type="checkbox" name="acknowledged" style="width:auto;margin-top:3px;" required>
+          <span>I confirm this revision is the current controlled ORASCOM copy and authorize its use for AI safety grounding.</span>
+        </label>
+        <button type="submit" class="primary">Verify &amp; Activate Controlled Copy</button>
+      </form>
+    {% else %}
+      <p class="small">Verified active by {{ revision.verified_by.full_name|default:"Manager" }} on {{ revision.verified_at|date:"Y-m-d H:i" }}.</p>
+      <form method="post" action="{% url 'company_procedures:withdraw_revision' rev_id=revision.id %}">
+        {% csrf_token %}
+        <button type="submit" class="danger-btn">Withdraw from Active Retrieval</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h3>Extracted Page Excerpts (Preview)</h3>
+  {% for ex in excerpts %}
+    <div style="border-bottom:1px solid var(--line);padding:10px 0;">
+      <p class="small"><strong>Page {{ ex.page_number }} · Chunk #{{ ex.chunk_index }}</strong> {% if ex.embedding_model %}· Indexed via <code>{{ ex.embedding_model }}</code>{% endif %}</p>
+      <p class="small" style="white-space:pre-wrap;">{{ ex.content }}</p>
+    </div>
+  {% empty %}
+    <p class="muted small">No extractable text chunks (legacy binary .doc or scanned file requires manual conversion).</p>
+  {% endfor %}
+</div>
+{% endblock %}

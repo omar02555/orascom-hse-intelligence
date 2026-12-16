@@ -1,0 +1,459 @@
+{% extends "base.html" %}
+{% load hse_i18n static %}
+{% block title %}{{ activity.title }} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{{ activity.get_activity_type_display }} · {{ active_project.name }}</p>
+    <h1>{{ activity.title }}</h1>
+    <p class="muted">
+      {{ activity.engineer.full_name }} · {{ activity.created_at|date:"Y-m-d H:i" }}
+      {% if activity.work_location_text %} · {{ activity.work_location_text }}{% endif %}
+    </p>
+  </div>
+  <div class="actions-row" style="align-items:center;">
+    {% include "observations/partials/status_badge.html" %}
+    <a href="{% url 'observations:official_report' pk=activity.id %}" class="primary">📄 {% tr "Official Formal Report (Print / PDF)" %}</a>
+    {% if near_miss_report %}
+      <a href="{% url 'near_miss:print_form' pk=near_miss_report.id %}" class="secondary">🖨 {% tr "Print Official Near Miss Form" %}</a>
+    {% endif %}
+  </div>
+</div>
+
+<!-- 1 & 2. ORIGINAL IMAGE & INTERACTIVE ANNOTATED IMAGE VIEWER -->
+<div class="card" id="visual-annotation-root" data-detection-url="{% url 'observations:detection_data' pk=activity.id %}">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+    <div>
+      <p class="eyebrow" style="margin:0;">{% tr "ORIGINAL EVIDENCE & VISUAL HAZARD DETECTION" %}</p>
+      <h2 style="margin:4px 0 0;">{% tr "Visual Object & Hazard Annotation Viewer" %}</h2>
+    </div>
+    {% if primary_media %}
+      <a href="{% url 'observations:annotated_image' pk=activity.id %}?download=1" class="secondary">⬇ {% tr "Download Annotated Image" %}</a>
+    {% endif %}
+  </div>
+
+  <div class="anno-toolbar">
+    <div class="anno-btn-group">
+      <button type="button" class="anno-btn active" data-anno-view="compare">{% tr "Side-by-Side Compare" %}</button>
+      <button type="button" class="anno-btn" data-anno-view="annotated">{% tr "Annotated Image" %}</button>
+      <button type="button" class="anno-btn" data-anno-view="original">{% tr "Original Image" %}</button>
+    </div>
+    <div class="anno-btn-group">
+      <button type="button" class="anno-btn" data-anno-zoom="out">-</button>
+      <span id="anno-zoom-readout" class="anno-zoom-readout">100%</span>
+      <button type="button" class="anno-btn" data-anno-zoom="in">+</button>
+      <button type="button" class="anno-btn" data-anno-zoom="reset">{% tr "Reset View" %}</button>
+      <button type="button" id="anno-toggle-all" class="anno-btn active">{% tr "Show / Hide All" %}</button>
+      <button type="button" id="anno-toggle-rejected" class="anno-btn">{% tr "Show Rejected" %}</button>
+    </div>
+  </div>
+
+  <div class="anno-layer-bar">
+    <button type="button" class="layer-pill layer-red active" data-anno-layer="CONFIRMED_HAZARD"><span class="layer-dot"></span>{% tr "Confirmed Hazard (Red)" %}</button>
+    <button type="button" class="layer-pill layer-orange active" data-anno-layer="POTENTIAL_HAZARD"><span class="layer-dot"></span>{% tr "Potential Hazard (Orange)" %}</button>
+    <button type="button" class="layer-pill layer-yellow active" data-anno-layer="PPE_ISSUE"><span class="layer-dot"></span>{% tr "Missing / Improper PPE (Yellow)" %}</button>
+    <button type="button" class="layer-pill layer-blue active" data-anno-layer="DETECTED_OBJECT"><span class="layer-dot"></span>{% tr "Detected Object (Blue)" %}</button>
+    <button type="button" class="layer-pill layer-green active" data-anno-layer="VERIFIED_SAFE"><span class="layer-dot"></span>{% tr "Verified Safe (Green)" %}</button>
+  </div>
+
+  {% if original_image_url %}
+  <div class="anno-panes-grid">
+    <div id="anno-pane-original">
+      <p class="anno-pane-title">{% tr "Original Image" %} {% if primary_media %}({{ primary_media.width }}×{{ primary_media.height }}px · SHA-256: <code>{{ primary_media.sha256|truncatechars:14 }}</code>){% endif %}</p>
+      <div class="anno-viewport">
+        <div id="anno-orig-zoom-stage" class="anno-zoom-stage">
+          <img src="{{ original_image_url }}" alt="Original site photograph" class="anno-stage-img">
+        </div>
+      </div>
+    </div>
+
+    <div id="anno-pane-annotated">
+      <p class="anno-pane-title">{% tr "Annotated Image" %} (<a href="{{ annotated_image_url }}" target="_blank" rel="noopener">JPEG</a>)</p>
+      <div class="anno-viewport">
+        <div id="anno-zoom-stage" class="anno-zoom-stage">
+          <img src="{{ original_image_url }}" alt="Interactive annotated site photograph" class="anno-stage-img">
+          <div id="anno-overlay-layer" class="anno-overlay-layer"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% else %}
+    <p class="muted small">No image media attached to this activity.</p>
+  {% endif %}
+
+  {% if media_items|length > 1 %}
+    <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
+      {% for m in media_items %}
+        <span class="small muted"><strong>{{ m.get_media_role_display }}</strong> ({{ m.width }}×{{ m.height }}px)</span>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% if activity.description %}
+    <p class="small" style="margin-top:10px;"><strong>{% tr "Submitted Description" %}:</strong> {{ activity.description }}</p>
+  {% endif %}
+
+  <!-- Selected Detection Inspector & Human Verification Form -->
+  <div id="detection-inspector-card" class="inspector-box" {% if not detected_objects %}hidden{% endif %}>
+    <p class="eyebrow" style="margin:0 0 4px;">{% tr "Selected Detection Inspector" %}</p>
+    <h3 id="insp-title" style="margin:0 0 8px;">{% if not detected_objects %}-{% endif %}</h3>
+    <p class="small" style="margin:4px 0;"><strong>{% tr "Raw YOLO Output" %}:</strong> <span id="insp-raw-yolo"></span></p>
+    <p class="small" style="margin:4px 0;"><strong>{% tr "Intelligence Cross-Review" %}:</strong> <span id="insp-ai-review"></span></p>
+    <p class="small" style="margin:4px 0 12px;"><strong>{% tr "Human Verification Status" %}:</strong> <span id="insp-human-status"></span></p>
+
+    <form method="post" action="{% url 'observations:verify_detection' pk=activity.id %}">
+      {% csrf_token %}
+      <input type="hidden" id="verify-detected-object-id" name="detected_object_id" value="">
+      <div class="grid-2">
+        <label class="form-field">{% tr "Verification Decision" %}
+          <select name="decision" required>
+            {% for val, label in verification_decisions %}
+              <option value="{{ val }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="form-field">{% tr "Reviewer Notes (Optional)" %}
+          <input type="text" name="reviewer_notes" placeholder="Site check note...">
+        </label>
+      </div>
+      <div class="grid-2">
+        <label class="form-field">{% tr "Corrected Description (Optional)" %}
+          <textarea id="verify-corrected-desc" name="corrected_description" rows="2"></textarea>
+        </label>
+        <label class="form-field">{% tr "Corrected Action (Optional)" %}
+          <textarea id="verify-corrected-action" name="corrected_action" rows="2"></textarea>
+        </label>
+      </div>
+      <button type="submit" class="primary">{% tr "Save Detection Verification" %}</button>
+    </form>
+  </div>
+</div>
+
+<!-- SAFETY SUMMARY & VERIFICATION STATUS OVERVIEW -->
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Safety Analysis Summary" %}</h3>
+    <p class="small"><strong>{% tr "Intelligence Engine" %}:</strong> <code>{{ payload.intelligence_engine }}</code>{% if is_manager_view and payload.overall_confidence %} · <strong>{% tr "Confidence" %}:</strong> {{ payload.overall_confidence }}{% endif %}</p>
+    <p class="small" style="font-size:15.5px;font-weight:500;">{{ payload.summary|default:"Analysis pending or unavailable." }}</p>
+    {% if payload.limitations %}
+      <div class="callout warn">
+        <strong>{% tr "Analysis Limitations & Verification Notice" %}:</strong>
+        <ul style="margin:6px 0 0;padding-inline-start:18px;">
+          {% for lim in payload.limitations %}<li>{{ lim }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+    <div class="actions-row" style="margin-top:12px;">
+      {% if payload.can_rerun_analysis %}
+        <form method="post" action="{% url 'observations:retry_analysis' pk=activity.id %}" style="margin:0;">
+          {% csrf_token %}
+          <button type="submit" class="primary">{% tr "Re-run ORASCOM HSE Intelligence Analysis" %}</button>
+        </form>
+      {% endif %}
+      <a href="{% url 'observations:official_report_pdf' pk=activity.id %}?report_lang={{ current_lang }}" class="secondary">⬇ {% tr "Download Official PDF" %}</a>
+      {% if near_miss_report %}
+        <a href="{% url 'near_miss:export_docx' pk=near_miss_report.id %}" class="secondary">⬇ {% tr "Download Official Word (.docx)" %}</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- 7. VERIFICATION STATUS SUMMARY -->
+  <div class="card">
+    <h3>{% tr "Verification Status" %}</h3>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+      <div><strong>{{ verification_summary.total_detected }}</strong> <span class="small muted">YOLO Objects</span></div>
+      <div><strong style="color:#dc2626;">{{ verification_summary.confirmed_hazards }}</strong> <span class="small muted">Confirmed Hazards</span></div>
+      <div><strong style="color:#16a34a;">{{ verification_summary.verified_safe }}</strong> <span class="small muted">Verified Safe</span></div>
+      <div><strong style="color:#64748b;">{{ verification_summary.rejected }}</strong> <span class="small muted">Rejected</span></div>
+      <div><strong>{{ verification_summary.pending_review }}</strong> <span class="small muted">Pending Review</span></div>
+      <div><strong>{{ verification_summary.manual_count }}</strong> <span class="small muted">Manual Notes</span></div>
+    </div>
+    <p class="small muted" style="margin-bottom:10px;">Original object detections and safety assessments remain immutable for auditability. No observation is ever automatically closed without qualified human review.</p>
+    <p class="small"><strong>Activity Workflow Status:</strong> {% include "observations/partials/status_badge.html" %}</p>
+  </div>
+</div>
+
+<!-- 3. DETECTED OBJECTS & MODEL CAPABILITIES -->
+<div class="card">
+  <h2>{% tr "Detected Objects & Model Capabilities" %}</h2>
+  {% if yolo_run %}
+    <p class="small">
+      <strong>{% tr "Detection Model" %}:</strong> <code>{{ yolo_run.model_name }}</code>
+      ({{ yolo_run.weights_identifier }} · {{ yolo_run.model_version }}) ·
+      <strong>Threshold:</strong> {{ yolo_run.confidence_threshold }} ·
+      <strong>Latency:</strong> {{ yolo_run.inference_ms }} ms ·
+      <strong>Status:</strong> {{ yolo_run.status }}
+    </p>
+    {% if yolo_run.error_message %}
+      <div class="callout warn">{{ yolo_run.error_message }}</div>
+    {% endif %}
+    <p class="small" style="margin-bottom:4px;"><strong>{% tr "Supported Categories" %}:</strong></p>
+    <div class="cap-chip-wrap">
+      {% for cat in yolo_run.supported_categories %}
+        <span class="cap-chip-ok">{{ cat }}</span>
+      {% endfor %}
+    </div>
+    {% if yolo_run.unsupported_categories %}
+      <p class="small" style="margin-bottom:4px;"><strong>{% tr "Unsupported Categories (Require Dedicated PPE Model)" %}:</strong></p>
+      <div class="cap-chip-wrap">
+        {% for cat in yolo_run.unsupported_categories %}
+          <span class="cap-chip-unsupported">{{ cat }}</span>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if detected_objects %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{% tr "Detection ID" %}</th>
+              <th>{% tr "Object" %}</th>
+              <th>{% tr "Confidence" %}</th>
+              <th>{% tr "Classification" %}</th>
+              <th>{% tr "Intelligence Cross-Review" %}</th>
+              <th>{% tr "Verification Status" %}</th>
+              <th>{% tr "Actions" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for det in detected_objects %}
+              <tr>
+                <td><code>{{ det.raw_yolo.detection_id }}</code></td>
+                <td><strong>{{ det.raw_yolo.object_category }}</strong> <span class="small muted">({{ det.raw_yolo.raw_label }})</span></td>
+                <td>{{ det.raw_yolo.confidence_pct }}%</td>
+                <td><span class="verdict-chip verdict-{{ det.effective_state.classification }}">{{ det.effective_state.classification_label }}</span></td>
+                <td class="small">{{ det.ai_assessment.yolo_agreement }} — {{ det.effective_state.explanation|default:"Reviewed" }}</td>
+                <td class="small">{{ det.effective_state.verification_status }}</td>
+                <td><button type="button" class="secondary anno-btn" data-select-detection="{{ det.id }}">{% tr "Inspect Box" %}</button></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted small">No YOLO objects met the confidence threshold in this image. Visual safety evaluation still checks scene hazards below.</p>
+    {% endif %}
+  {% else %}
+    <p class="muted small">No object detection run recorded for this legacy activity yet. Re-run analysis above to generate visual object detection boxes.</p>
+  {% endif %}
+</div>
+
+<!-- 4 & 5. IDENTIFIED HAZARDS & UNSAFE ACTS VS UNSAFE CONDITIONS -->
+<div class="card">
+  <h2>{% tr "Unsafe Acts & Unsafe Conditions" %}</h2>
+  <div class="grid-2" style="margin-bottom:14px;">
+    <div class="step-checklist">
+      <h3 style="margin-top:0;">{% tr "Unsafe Acts" %} ({{ unsafe_acts|length }})</h3>
+      {% for haz in unsafe_acts %}
+        <p class="small"><strong>{{ haz.hazard_name }}</strong> ({{ haz.severity_band }}) — {{ haz.why_it_is_dangerous }}</p>
+      {% empty %}
+        <p class="small muted">No unsafe acts explicitly identified.</p>
+      {% endfor %}
+    </div>
+    <div class="step-checklist">
+      <h3 style="margin-top:0;">{% tr "Unsafe Conditions & PPE Deficiencies" %} ({{ unsafe_conditions|length }})</h3>
+      {% for haz in unsafe_conditions %}
+        <p class="small"><strong>{{ haz.hazard_name }}</strong> ({{ haz.severity_band }}) — {{ haz.why_it_is_dangerous }}</p>
+      {% empty %}
+        <p class="small muted">No unsafe conditions explicitly identified.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>{% tr "What You Need to Do Right Now" %}</h2>
+  {% for haz in payload.hazards %}
+    <div class="step-checklist" style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <h3 style="margin:0;">{{ haz.hazard_name }}</h3>
+        <span class="badge badge-suspended">{{ haz.severity_band }} · {{ haz.hazard_category }} · {{ haz.observation_kind|default:"UNSAFE_CONDITION" }}</span>
+      </div>
+      {% if is_manager_view %}
+        <p class="small" style="margin-top:10px;"><strong>{% tr "A. Directly Observed Visual Evidence" %}:</strong> {{ haz.directly_observed_evidence }}</p>
+        <p class="small"><strong>{% tr "B. Reasonable Safety Inference" %}:</strong> {{ haz.reasonable_safety_inference }}</p>
+        <p class="small"><strong>{% tr "C. Unverifiable from Photograph" %}:</strong> {{ haz.unverifiable_from_photograph|join:"; " }}</p>
+        <p class="small"><strong>{% tr "Image Region" %}:</strong> {{ haz.image_region }} · <strong>{% tr "Confidence" %}:</strong> {{ haz.confidence_level }}</p>
+      {% else %}
+        <p class="small" style="margin-top:10px;"><strong>{% tr "Observed Condition" %}:</strong> {{ haz.visual_evidence }}</p>
+        <p class="small"><strong>{% tr "Safety Risk" %}:</strong> {{ haz.why_it_is_dangerous }}</p>
+        <p class="small"><strong>{% tr "Physical Checks Required on Site" %}:</strong> {{ haz.physical_checks_needed|join:"; " }}</p>
+      {% endif %}
+      <p class="small" style="color:#b45309;font-weight:600;"><strong>{% tr "Immediate Actions" %}:</strong> {{ haz.immediate_actions|join:"; " }}</p>
+      <p class="small" style="color:#013d7d;font-weight:600;"><strong>{% tr "Recommended Corrective Actions" %}:</strong> {% if is_manager_view %}{{ haz.recommended_corrective_actions|join:"; " }}{% else %}{{ haz.practical_recommendations|join:"; " }}{% endif %}</p>
+      <form method="post" action="{% url 'observations:verify_detection' pk=activity.id %}" class="actions-row" style="margin-top:8px;">
+        {% csrf_token %}
+        <input type="hidden" name="hazard_id" value="{{ haz.id }}">
+        <select name="decision" aria-label="Hazard verification decision">
+          {% for val, label in verification_decisions %}
+            <option value="{{ val }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+        <input type="text" name="reviewer_notes" placeholder="Optional human verification note...">
+        <button type="submit" class="secondary anno-btn">{% tr "Save Detection Verification" %}</button>
+      </form>
+    </div>
+  {% empty %}
+    <p class="muted small">{% tr "No hazards detected or insufficient visual evidence." %}</p>
+  {% endfor %}
+</div>
+
+<!-- MANUAL HUMAN OBSERVATIONS -->
+<div class="card">
+  <h2>{% tr "Add Manual Observation" %}</h2>
+  {% if manual_observations %}
+    <div style="margin-bottom:14px;">
+      {% for obs in manual_observations %}
+        <div class="step-checklist" style="margin-bottom:8px;">
+          <p class="small" style="margin:0;"><strong>{{ obs.title }}</strong> · <span class="badge badge-pending">{{ obs.observation_type_label }}</span> · {{ obs.reviewed_by }} ({{ obs.created_at }})</p>
+          <p class="small" style="margin:4px 0 0;">{{ obs.description }}</p>
+          {% if obs.corrective_action %}<p class="small" style="color:#013d7d;margin:4px 0 0;"><strong>Action:</strong> {{ obs.corrective_action }}</p>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+  <form method="post" action="{% url 'observations:manual_observation' pk=activity.id %}">
+    {% csrf_token %}
+    <div class="grid-2">
+      <label class="form-field">{% tr "Observation Title" %}
+        <input type="text" name="manual_title" required minlength="3" placeholder="e.g., Missing toe-board on north platform">
+      </label>
+      <label class="form-field">{% tr "Observation Type" %}
+        <select name="manual_observation_type">
+          {% for val, label in manual_obs_types %}
+            <option value="{{ val }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Description" %}
+        <textarea name="corrected_description" rows="2" required placeholder="Describe what was visually observed or verified..."></textarea>
+      </label>
+      <label class="form-field">{% tr "Recommended Corrective Actions" %}
+        <textarea name="corrected_action" rows="2" placeholder="Practical corrective action required..."></textarea>
+      </label>
+    </div>
+    <button type="submit" class="secondary">{% tr "Save Manual Observation" %}</button>
+  </form>
+</div>
+
+<!-- 6. CORRECTIVE ACTIONS -->
+<div class="card">
+  <h2>{% tr "Step-by-Step Solutions — Pick What Fits Your Site" %}</h2>
+  {% for sol in payload.corrective_solutions %}
+    <div style="background:var(--surface-alt);border-radius:10px;padding:16px;margin-bottom:12px;border-inline-start:4px solid var(--apple-blue);">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <h3 style="margin:0;">{% tr "Option" %} {{ sol.option_order }}: {{ sol.solution_title }}</h3>
+        <span class="badge badge-active">{{ sol.control_category }} · {{ sol.permanence }}</span>
+      </div>
+      <p class="small muted" style="margin-top:4px;">{{ sol.solution_group_label }}</p>
+      <ul class="small">
+        {% for step in sol.exact_action_steps %}<li>{{ step }}</li>{% endfor %}
+      </ul>
+      <p class="small"><strong>{% tr "Required Materials" %}:</strong> {{ sol.required_materials|join:", "|default:"Standard site resources" }}</p>
+      <p class="small"><strong>{% tr "Expected Safety Benefit" %}:</strong> {{ sol.expected_safety_benefit }}</p>
+      <p class="small"><strong>{% tr "Limitations" %}:</strong> {{ sol.limitations|join:"; " }}</p>
+      <p class="small"><strong>{% tr "Additional Physical Verification" %}:</strong> {{ sol.additional_verification_needed|join:"; " }}</p>
+      <form method="post" action="{% url 'observations:record_action' pk=activity.id %}" style="margin-top:10px;">
+        {% csrf_token %}
+        <input type="hidden" name="solution_id" value="{{ sol.id }}">
+        <input type="hidden" name="action_taken" value="{{ sol.solution_title }} — {{ sol.implementation_method }}">
+        <button type="submit" class="secondary" style="padding:7px 14px;font-size:12px;">{% tr "Record This Action Implemented" %}</button>
+      </form>
+    </div>
+  {% empty %}
+    <p class="muted small">{% tr "No corrective solutions generated." %}</p>
+  {% endfor %}
+
+  <hr style="border:0;border-top:1px solid var(--line);margin:18px 0;">
+  <h3>{% tr "Record Custom Implemented Corrective Action" %}</h3>
+  <form method="post" action="{% url 'observations:record_action' pk=activity.id %}">
+    {% csrf_token %}
+    {% for field in action_form %}
+      <label class="form-field">{{ field.label }}{{ field }}{{ field.errors }}</label>
+    {% endfor %}
+    <button type="submit" class="primary">{% tr "Record Action Taken" %}</button>
+  </form>
+</div>
+
+{% if comparison %}
+<div class="card">
+  <h2>{% tr "Before / After Comparison Result" %}</h2>
+  <p class="small"><strong>{% tr "AI Visual Assessment" %}:</strong> <span class="badge badge-pending">{{ comparison_localized.assessment_display }}</span></p>
+  <p class="small"><strong>{% tr "Reported Action" %}:</strong> {{ comparison_localized.reported_action_taken }}</p>
+  <p class="small"><strong>{% tr "Differences Observed" %}:</strong> {{ comparison_localized.differences|join:"; " }}</p>
+  <p class="small"><strong>{% tr "Remaining Hazards / Verification Needed" %}:</strong> {{ comparison_localized.remaining|join:"; " }}</p>
+  <p class="small"><strong>{% tr "Recommended Further Action" %}:</strong> {{ comparison_localized.recommended|join:"; " }}</p>
+  {% if comparison_limitations %}
+    <p class="small muted"><strong>{% tr "Limitations" %}:</strong> {{ comparison_limitations|join:"; " }}</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if is_manager_view %}
+<div class="card" style="border-inline-start:4px solid var(--orascom-navy);">
+  <p class="eyebrow">{% tr "MANAGER-ONLY TECHNICAL REFERENCE TRAIL" %}</p>
+  <h2>{% tr "Verified Standards & ORASCOM Working Procedures" %}</h2>
+  {% for ref in payload.references %}
+    <div style="border-bottom:1px solid var(--line);padding:10px 0;">
+      <p class="small">
+        <strong>Tier:</strong> {{ ref.obligation_tier }} ·
+        <strong>Status:</strong> <span class="badge {% if ref.verification_status == 'VERIFIED' %}badge-active{% else %}badge-pending{% endif %}">{{ ref.verification_status }}</span> ·
+        <strong>{% tr "Confidence" %}:</strong> {{ ref.ai_confidence }}
+      </p>
+      {% if ref.orascom_procedure %}
+        <p class="small"><strong>ORASCOM Procedure:</strong> {{ ref.orascom_procedure }} (Rev {{ ref.procedure_revision }}, Page {{ ref.page }}) — <em>{{ ref.procedure_verification_status }}</em></p>
+      {% endif %}
+      {% if ref.standard_authority %}
+        <p class="small"><strong>International Reference:</strong> {{ ref.standard_authority }} {{ ref.standard_identifier }} ({{ ref.standard_edition }}) · <strong>Clause:</strong> {{ ref.exact_clause }}</p>
+      {% endif %}
+      <p class="small"><strong>Excerpt:</strong> {{ ref.verbatim_excerpt }}</p>
+      <p class="small muted"><strong>Applicability:</strong> {{ ref.applicability_explanation }}</p>
+    </div>
+  {% empty %}
+    <p class="muted small">No verified references attached to this analysis.</p>
+  {% endfor %}
+
+  <hr style="border:0;border-top:1px solid var(--line);margin:18px 0;">
+  <h3>{% tr "HSE Manager Verification & Closure" %}</h3>
+  <form method="post" action="{% url 'observations:manager_review' pk=activity.id %}">
+    {% csrf_token %}
+    {% for field in review_form %}
+      <label class="form-field">{{ field.label }}{{ field }}{{ field.errors }}</label>
+    {% endfor %}
+    <button type="submit" class="primary">{% tr "Submit Manager Review" %}</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h3>Recorded Actions, Manager Reviews &amp; Auditable Revisions</h3>
+  {% for act_taken in selected_actions %}
+    <p class="small"><strong>Action ({{ act_taken.recorded_at|date:"Y-m-d H:i" }} by {{ act_taken.selected_by.full_name }}):</strong> {{ act_taken.action_taken }}</p>
+  {% endfor %}
+  {% for rev in reviews %}
+    <p class="small"><strong>Manager Review ({{ rev.reviewed_at|date:"Y-m-d H:i" }} by {{ rev.reviewer.full_name }}):</strong> {{ rev.get_decision_display }} — {{ rev.comments }}</p>
+  {% endfor %}
+  {% for r in revisions %}
+    <p class="small"><strong>Revision #{{ r.revision_number }} ({{ r.created_at|date:"Y-m-d H:i" }} by {{ r.revised_by.full_name }}):</strong> {{ r.reason }}</p>
+  {% endfor %}
+
+  <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+  <form method="post" action="{% url 'activity_history:revise' pk=activity.id %}">
+    {% csrf_token %}
+    <label class="form-field">Add Auditable Revision Note (Original photo &amp; safety analysis remain immutable)
+      <input type="text" name="reason" required minlength="5" placeholder="Reason for revision...">
+    </label>
+    <label class="form-field">Updated Description (optional)
+      <input type="text" name="description" placeholder="Clarified field description...">
+    </label>
+    <button type="submit" class="secondary">Record Revision</button>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/annotated-viewer.js' %}" defer></script>
+{% endblock %}

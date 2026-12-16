@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load static hse_i18n %}
+{% block title %}{% tr "Engineer Performance" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "EVIDENCE-BASED DECISION SUPPORT" %}</p>
+    <h1>{% tr "HSE Engineer Performance" %}</h1>
+    <p class="muted">{% tr "Quality, completeness, follow-through, and recurrence patterns — never ranked by photo volume alone." %}</p>
+  </div>
+</div>
+
+<div id="team-performance-chart-root" data-charts-url="{% url 'performance:overview_charts_data' %}" class="card">
+  <h3>{% tr "Team Activity, Corrective Action & Closure Overview" %}</h3>
+  <div style="height:260px;"><canvas id="team-comparison-canvas"></canvas></div>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Engineer" %}</th>
+          <th>{% tr "Status" %}</th>
+          <th>{% tr "Activities" %}</th>
+          <th>{% tr "Near Misses" %}</th>
+          <th>{% tr "Actions Recorded" %}</th>
+          <th>{% tr "Verified Closures" %}</th>
+          <th>{% tr "Distinct Categories" %}</th>
+          <th>{% tr "Inspect" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in engineer_rows %}
+        <tr>
+          <td><strong>{{ row.engineer.full_name }}</strong><br><span class="fine">{{ row.engineer.email }}</span></td>
+          <td><span class="badge {% if row.engineer.account_status == 'ACTIVE' %}badge-active{% else %}badge-suspended{% endif %}">{{ row.engineer.account_status }}</span></td>
+          <td>{{ row.metrics.total_activities }}</td>
+          <td>{{ row.metrics.near_miss_reports }}</td>
+          <td>{{ row.metrics.corrective_actions_recorded }}</td>
+          <td>{{ row.metrics.verified_closures }}</td>
+          <td>{{ row.metrics.distinct_hazard_categories }}</td>
+          <td><a href="{% url 'performance:engineer_detail' engineer_id=row.engineer.id %}" class="primary" style="padding:7px 14px;font-size:12px;">{% tr "Performance Profile" %}</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="muted">{% tr "No HSE Engineer accounts created yet." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{% static 'vendor/chart.umd.min.js' %}" defer></script>
+  <script src="{% static 'js/performance-charts.js' %}" defer></script>
+{% endblock %}

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{{ engineer.full_name }} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">ENGINEER ACCOUNT PROFILE · {{ active_project.name }}</p>
+    <h1>{{ engineer.full_name }}</h1>
+    <p class="muted">{{ engineer.email }}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'performance:engineer_detail' engineer_id=engineer.id %}" class="primary">{% tr "Performance Profile" %}</a>
+    <a href="{% url 'manager:engineer_list' %}" class="secondary">← {% tr "Manage HSE Engineers" %}</a>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>Profile &amp; Account Metadata</h3>
+    {% if profile and profile.profile_picture %}
+      <p><img src="{% url 'profiles:private_avatar' user_id=engineer.id %}" alt="Profile picture" class="avatar-large"></p>
+    {% endif %}
+    <p class="small"><strong>{% tr "Full Name" %}:</strong> {{ engineer.full_name }}</p>
+    <p class="small"><strong>{% tr "Email" %}:</strong> {{ engineer.email }}</p>
+    <p class="small"><strong>{% tr "Role" %}:</strong> {{ engineer.get_role_display }}</p>
+    <p class="small"><strong>{% tr "Account Status" %}:</strong>
+      {% if engineer.account_status == "ACTIVE" %}
+        <span class="badge badge-active">ACTIVE</span>
+      {% else %}
+        <span class="badge badge-suspended">SUSPENDED</span>
+      {% endif %}
+    </p>
+    <p class="small"><strong>Created At:</strong> {{ engineer.created_at|date:"Y-m-d H:i" }}</p>
+    <p class="small"><strong>Last Login:</strong> {{ engineer.last_login|date:"Y-m-d H:i"|default:"Never" }}</p>
+    <p class="small"><strong>First-Login Password Change:</strong>
+      {% if engineer.must_change_password %}Pending (Required){% else %}Completed ({{ engineer.password_changed_at|date:"Y-m-d H:i"|default:"Yes" }}){% endif %}
+    </p>
+    <p class="small"><strong>{% tr "Total Activities" %}:</strong> {{ profile.total_recorded_activities|default:0 }}</p>
+
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0;">
+    {% if engineer.account_status == "ACTIVE" %}
+      <form method="post" action="{% url 'manager:engineer_suspend' pk=engineer.id %}">
+        {% csrf_token %}
+        <label class="form-field">
+          Suspension Reason (optional)
+          <input type="text" name="reason" maxlength="255" placeholder="Reason for suspension...">
+        </label>
+        <button type="submit" class="danger-btn">Suspend Account</button>
+      </form>
+    {% else %}
+      <form method="post" action="{% url 'manager:engineer_reactivate' pk=engineer.id %}">
+        {% csrf_token %}
+        <button type="submit" class="primary">Reactivate Account</button>
+      </form>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>Reset Engineer Password</h3>
+    <p class="muted small">Assigning a new temporary password revokes active sessions and enforces password change on next login.</p>
+    {% if reset_form.non_field_errors %}
+      <div class="alert alert-error">{{ reset_form.non_field_errors }}</div>
+    {% endif %}
+    <form method="post" action="{% url 'manager:engineer_reset_password' pk=engineer.id %}">
+      {% csrf_token %}
+      {% for field in reset_form %}
+        <label class="form-field">
+          {{ field.label }}
+          {{ field }}
+          {{ field.errors }}
+        </label>
+      {% endfor %}
+      <button type="submit" class="secondary">Reset Temporary Password</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Account Audit History</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{% tr "Timestamp" %}</th><th>{% tr "Actor" %}</th><th>{% tr "Action" %}</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for ev in audit_events %}
+        <tr>
+          <td>{{ ev.created_at|date:"Y-m-d H:i:s" }}</td>
+          <td>{{ ev.actor_email|default:"system" }}</td>
+          <td><code>{{ ev.action }}</code></td>
+          <td><code>{{ ev.metadata }}</code></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="muted">No account audit entries recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

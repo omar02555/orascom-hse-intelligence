@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}International Standards Registry — ORASCOM HSE Intelligence{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">MANAGER REFERENCE VAULT</p>
+    <h1>Verified International &amp; Legal Standards</h1>
+    <p class="muted">Authorized bibliographic metadata and clause scope summaries across OSHA, ISO, IEC, NFPA, ASME, and Egyptian legislation.</p>
+  </div>
+  <a href="{% url 'company_procedures:library' %}" class="secondary">ORASCOM Procedures</a>
+</div>
+
+<div class="card">
+  <form method="get" class="filter-bar">
+    <label class="form-field">Authority
+      <select name="authority">
+        <option value="">All Authorities</option>
+        {% for val, lbl in authorities %}
+          <option value="{{ val }}" {% if selected_authority == val %}selected{% endif %}>{{ lbl }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="secondary">Filter</button>
+  </form>
+  {% for std in standards %}
+    <div style="border-bottom:1px solid var(--line);padding:12px 0;">
+      <p class="small"><strong>{{ std.authority }} — {{ std.identifier }}</strong> ({{ std.edition }}) · <span class="badge badge-active">{{ std.obligation_tier }}</span></p>
+      <p class="small">{{ std.title }}</p>
+      {% for cl in std.clauses.all %}
+        <p class="small muted" style="margin-left:14px;">• <strong>{{ cl.clause_number }}</strong> ({{ cl.section_heading }}): {{ cl.technical_scope_excerpt }}</p>
+      {% endfor %}
+    </div>
+  {% empty %}
+    <p class="muted small">No standards seeded yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}

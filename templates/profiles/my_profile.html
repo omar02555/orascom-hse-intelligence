@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "My Profile" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">USER PROFILE · {{ active_project.name }}</p>
+    <h1>{% tr "My Profile" %}</h1>
+    <p class="muted">View your account details and update permitted profile information.</p>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Account Information" %}</h3>
+    {% if profile.profile_picture %}
+      <p><img src="{% url 'profiles:private_avatar' user_id=profile_user.id %}" alt="Profile picture" class="avatar-large"></p>
+    {% endif %}
+    <p class="small"><strong>{% tr "Full Name" %}:</strong> {{ profile_user.full_name }}</p>
+    <p class="small"><strong>{% tr "Email" %}:</strong> {{ profile_user.email }}</p>
+    <p class="small"><strong>{% tr "Role" %}:</strong> {{ profile_user.get_role_display }}</p>
+    <p class="small"><strong>{% tr "Current Project" %}:</strong> {{ active_project.name }}</p>
+    <p class="small"><strong>{% tr "Account Status" %}:</strong> <span class="badge badge-active">{{ profile_user.account_status }}</span></p>
+    <p class="small"><strong>Account Created:</strong> {{ profile_user.created_at|date:"Y-m-d H:i" }}</p>
+    <p class="small"><strong>Last Login:</strong> {{ profile_user.last_login|date:"Y-m-d H:i"|default:"First session" }}</p>
+    <p class="small"><strong>First-Login Password Change:</strong>
+      {% if profile_user.must_change_password %}Pending{% else %}Completed{% endif %}
+    </p>
+    {% if profile_user.is_hse_engineer %}
+      <p class="small"><strong>{% tr "Total Activities" %}:</strong> {{ profile.total_recorded_activities }}</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>{% tr "Update Permitted Profile Information" %}</h3>
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      {% for field in form %}
+        <label class="form-field">
+          {{ field.label }}
+          {{ field }}
+          {{ field.errors }}
+        </label>
+      {% endfor %}
+      <img id="avatar-preview" class="avatar-large" hidden alt="Preview">
+      <button type="submit" class="primary">{% tr "Save Profile Changes" %}</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
