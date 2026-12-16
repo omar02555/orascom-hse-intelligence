@@ -18,7 +18,16 @@ from .catalog import (
     STATION_DOCS_DIR,
     STATION_PDF_PACKAGES,
     STATION_SHEETS,
+    STATION_STATIC_DIR,
 )
+
+
+def _resolve_station_asset(filename: str):
+    for root in (STATION_STATIC_DIR, STATION_DOCS_DIR):
+        candidate = root / filename
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def _sheet_activity_queryset(user, sheet: dict):
@@ -83,8 +92,8 @@ def station_sheet_image_view(request, slug: str):
     sheet = SHEETS_BY_SLUG.get(slug)
     if sheet is None:
         raise Http404("Station diagram sheet not found.")
-    file_path = STATION_DOCS_DIR / sheet["filename"]
-    if not file_path.is_file():
+    file_path = _resolve_station_asset(sheet["filename"])
+    if file_path is None:
         raise Http404("Station diagram asset missing.")
     return FileResponse(open(file_path, "rb"), content_type="image/png")
 
@@ -94,8 +103,8 @@ def station_sector_pdf_view(request, wing: str):
     pkg = STATION_PDF_PACKAGES.get((wing or "").strip().lower())
     if pkg is None:
         raise Http404("Station PDF package not found.")
-    file_path = STATION_DOCS_DIR / pkg["filename"]
-    if not file_path.is_file():
+    file_path = _resolve_station_asset(pkg["filename"])
+    if file_path is None:
         raise Http404("Station PDF file missing.")
     resp = FileResponse(open(file_path, "rb"), content_type="application/pdf")
     resp["Content-Disposition"] = f'inline; filename="{pkg["filename"]}"'

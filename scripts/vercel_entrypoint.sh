@@ -6,6 +6,7 @@ set -eu
 (
   python manage.py migrate --noinput || true
   python manage.py seed_verified_standards || true
+  python manage.py seed_station_diagrams || true
   python manage.py ensure_prod_bootstrap || true
 ) >/tmp/orascom_bootstrap.log 2>&1 &
 

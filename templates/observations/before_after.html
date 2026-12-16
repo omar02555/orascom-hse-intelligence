@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load hse_i18n %}
+{% load hse_i18n static %}
 {% block title %}{% tr "Before / After Analysis" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
 
 {% block content %}
@@ -21,7 +21,7 @@
       <button type="button" class="sector-chip" data-fill-location="{{ sec.location_value }}">{{ sec.label }}</button>
     {% endfor %}
   </div>
-  <form method="post" enctype="multipart/form-data">
+  <form method="post" enctype="multipart/form-data" data-analysis-form>
     {% csrf_token %}
     <label class="form-field">
       Link to Existing Observation (optional — leave blank to upload a new Before/After pair)
@@ -39,5 +39,10 @@
     {% endfor %}
     <button type="submit" class="primary">{% tr "Run Before / After Comparison →" %}</button>
   </form>
+  {% include "observations/partials/analysis_loader.html" %}
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/analysis-loader.js' %}" defer></script>
 {% endblock %}

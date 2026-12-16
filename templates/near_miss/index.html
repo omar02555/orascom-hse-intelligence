@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load hse_i18n %}
+{% load hse_i18n static %}
 {% block title %}{% tr "Near Miss Reporting" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
 
 {% block content %}
@@ -23,7 +23,7 @@
     {% if form.non_field_errors %}
       <div class="alert alert-error">{{ form.non_field_errors }}</div>
     {% endif %}
-    <form method="post" enctype="multipart/form-data">
+    <form method="post" enctype="multipart/form-data" data-analysis-form>
       {% csrf_token %}
       {% for field in form %}
         <label class="form-field">{{ field.label }}{{ field }}{{ field.errors }}</label>
@@ -33,6 +33,7 @@
         <button type="submit" class="secondary">{% tr "Submit Near Miss Report →" %}</button>
       </div>
     </form>
+    {% include "observations/partials/analysis_loader.html" %}
   </div>
 
   <div class="card">
@@ -71,4 +72,8 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/analysis-loader.js' %}" defer></script>
 {% endblock %}

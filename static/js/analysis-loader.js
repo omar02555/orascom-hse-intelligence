@@ -89,7 +89,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  const startSubmission = async (form) => {
+  const startSubmission = async (form, submitter = null) => {
     if (isSubmitting) return;
     isSubmitting = true;
     activeForm = form;
@@ -103,7 +103,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     try {
-      const formData = new FormData(form);
+      const formData = submitter ? new FormData(form, submitter) : new FormData(form);
       const resp = await fetch(form.getAttribute("action") || window.location.href, {
         method: "POST",
         body: formData,
@@ -136,7 +136,7 @@ document.addEventListener("DOMContentLoaded", () => {
   forms.forEach((form) => {
     form.addEventListener("submit", (evt) => {
       evt.preventDefault();
-      startSubmission(form);
+      startSubmission(form, evt.submitter || null);
     });
   });
 

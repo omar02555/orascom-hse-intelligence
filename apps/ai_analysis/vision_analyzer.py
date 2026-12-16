@@ -461,6 +461,7 @@ def analyze_site_photograph(
     work_location_text: str = "",
     is_near_miss: bool = False,
     yolo_outcome: YOLODetectionOutcome | None = None,
+    pid_context: dict | None = None,
     allow_offline_fallback: bool = True,
 ) -> VisionExecutionOutcome:
     """Analyze site photograph via live multimodal engine (if authorized) + YOLO cross-review."""
@@ -497,6 +498,7 @@ def analyze_site_photograph(
             f"- Near Miss Flag: {'Yes' if is_near_miss else 'No'}\n"
             f"- Optional Work Location Text: {work_location_text or 'Not specified'}\n"
             f"- Engineer Description: {description or 'Not provided'}\n"
+            f"- Station P&ID Context JSON:\n{json.dumps(pid_context, ensure_ascii=False) if pid_context else 'None matched'}\n"
             f"- Backend YOLO Detections JSON:\n{json.dumps(yolo_context, ensure_ascii=False)}\n"
         )
         try:

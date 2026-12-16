@@ -114,8 +114,12 @@ def compute_ten_charts_payload(params=None) -> dict:
     # 2. Engineer Activity Timeline (by day)
     day_counts = Counter(a.created_at.strftime("%Y-%m-%d") for a in activities)
     sorted_days = sorted(day_counts.keys())
-    # 3. Hazard Category Distribution
-    cat_counts = Counter(h.hazard_category for h in hazards)
+    # 3. Hazard Category Distribution (normalize snake_case / casing cleanly)
+    def _norm_cat(raw_cat: str) -> str:
+        c = (raw_cat or "other").strip()
+        return c.replace("_", " ").title() if "_" in c else c.title()
+
+    cat_counts = Counter(_norm_cat(h.hazard_category) for h in hazards)
     # 4. Critical vs Non-Critical Findings
     critical_n = sum(1 for h in hazards if h.severity_band == DetectedHazard.SeverityBand.CRITICAL)
     non_critical_n = len(hazards) - critical_n

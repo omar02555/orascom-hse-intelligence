@@ -172,6 +172,23 @@
     {% if payload.can_rerun_analysis %}
       {% include "observations/partials/analysis_loader.html" %}
     {% endif %}
+    {% if payload.station_pid_context %}
+      <div class="step-checklist" style="margin-top:12px;">
+        <p class="eyebrow" style="margin:0 0 4px;">{% tr "Station P&ID & Layouts" %}</p>
+        <p class="small" style="margin:0 0 6px;">
+          <strong>{{ payload.station_pid_context.code }}</strong> (Rev {{ payload.station_pid_context.revision }}) —
+          {% if current_lang == "ar" %}{{ payload.station_pid_context.title_ar }}{% else %}{{ payload.station_pid_context.title_en }}{% endif %}
+          · Page {{ payload.station_pid_context.pdf_page_number }}
+        </p>
+        {% if payload.station_pid_context.equipment_tags %}
+          <p class="small muted" style="margin:0 0 8px;">{{ payload.station_pid_context.equipment_tags|join:" · " }}</p>
+        {% endif %}
+        <div class="actions-row" style="gap:8px;">
+          <a href="{{ payload.station_pid_context.pdf_url }}" target="_blank" rel="noopener" class="secondary" style="padding:6px 12px;font-size:12px;">📄 {% tr "Open Sector P&ID PDF" %}</a>
+          <a href="{{ payload.station_pid_context.hub_url }}" class="secondary" style="padding:6px 12px;font-size:12px;">🗺 {% tr "View Floor Sheet" %}</a>
+        </div>
+      </div>
+    {% endif %}
   </div>
 
   <!-- 7. VERIFICATION STATUS SUMMARY -->

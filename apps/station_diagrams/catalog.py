@@ -6,6 +6,7 @@ from pathlib import Path
 from django.conf import settings
 
 STATION_DOCS_DIR = Path(settings.BASE_DIR) / "source_documents" / "station_diagrams"
+STATION_STATIC_DIR = Path(settings.BASE_DIR) / "static" / "station_diagrams"
 
 STATION_PDF_PACKAGES = {
     "north": {
@@ -33,6 +34,10 @@ STATION_SHEETS = [
         "description_en": "Main structural grid, north atrium circulation, electrical risers, and ground-level access doors.",
         "description_ar": "الشبكة الإنشائية الرئيسية، البهو الشمالي، الصواعد الكهربائية، ومخارج ومداخل الطابق الأرضي.",
         "filename": "ground-floor-north.png",
+        "pdf_filename": "ahmed_omar_hashem_north_sector.pdf",
+        "pdf_page_number": 1,
+        "revision": "01",
+        "equipment_tags": ["North Atrium", "Electrical Risers", "Main Structural Grid", "Ground Access Doors"],
         "location_tag": "Ahmed Omar Hashem Station — Ground Floor North",
         "keywords": ["ground floor north", "القطاع الشمالي", "الأرضي الشمالي"],
     },
@@ -46,6 +51,10 @@ STATION_SHEETS = [
         "description_en": "North mezzanine walkways, void edges requiring fall-arrest guardrails, and elevated equipment rooms.",
         "description_ar": "ممرات الميزانين الشمالية، فتحات المناور وحواف السقوط التي تتطلب درابزين حماية، وغرف المعدات العلوية.",
         "filename": "mezzanine-floor-north.png",
+        "pdf_filename": "ahmed_omar_hashem_north_sector.pdf",
+        "pdf_page_number": 2,
+        "revision": "01",
+        "equipment_tags": ["North Mezzanine Walkways", "Void Edges", "Elevated Equipment Rooms"],
         "location_tag": "Ahmed Omar Hashem Station — Mezzanine Floor North",
         "keywords": ["mezzanine floor north", "ميزانين الشمالي"],
     },
@@ -59,6 +68,10 @@ STATION_SHEETS = [
         "description_en": "Upper north technical corridors, twin core stairwells, and high-level slab perimeters.",
         "description_ar": "الممرات الفنية العلوية للقطاع الشمالي، الآبار التوأمية للسلالم، وحواف البلاطات المرتفعة.",
         "filename": "first-floor-north.png",
+        "pdf_filename": "ahmed_omar_hashem_north_sector.pdf",
+        "pdf_page_number": 3,
+        "revision": "01",
+        "equipment_tags": ["Upper North Technical Corridors", "Twin Core Stairwells", "High-Level Slab Perimeters"],
         "location_tag": "Ahmed Omar Hashem Station — First Floor North",
         "keywords": ["first floor north", "الأول الشمالي"],
     },
@@ -72,6 +85,10 @@ STATION_SHEETS = [
         "description_en": "Linear south concourse grid A–Q, plant/utility cores, and ground-level escape routes.",
         "description_ar": "المحاور الطولية للقطاع الجنوبي (A–Q)، غرف المرافق والمحطات، ومسارات الهروب بالطابق الأرضي.",
         "filename": "ground-floor-south.png",
+        "pdf_filename": "ahmed_omar_hashem_south_sector.pdf",
+        "pdf_page_number": 1,
+        "revision": "01",
+        "equipment_tags": ["South Concourse Grid A-Q", "Plant & Utility Cores", "Ground Escape Routes"],
         "location_tag": "Ahmed Omar Hashem Station — Ground Floor South",
         "keywords": ["ground floor south", "الأرضي الجنوبي", "القطاع الجنوبي"],
     },
@@ -85,6 +102,10 @@ STATION_SHEETS = [
         "description_en": "South mezzanine catwalks, truss framing, open structural bays, and edge protection boundaries.",
         "description_ar": "ممرات الصيانة بـميزانين الجنوب، الجمالونات المعدنية، الفتحات المفتوحة، وحدود حماية الحواف.",
         "filename": "mezzanine-floor-south.png",
+        "pdf_filename": "ahmed_omar_hashem_south_sector.pdf",
+        "pdf_page_number": 2,
+        "revision": "01",
+        "equipment_tags": ["South Mezzanine Catwalks", "Truss Framing", "Open Structural Bays"],
         "location_tag": "Ahmed Omar Hashem Station — Mezzanine Floor South",
         "keywords": ["mezzanine floor south", "ميزانين الجنوبي"],
     },
@@ -98,6 +119,10 @@ STATION_SHEETS = [
         "description_en": "South wing upper cores along structural axes A–Q and elevated installation zones.",
         "description_ar": "القلوب العلوية للقطاع الجنوبي على طول المحاور الإنشائية A–Q ومناطق التركيبات المرتفعة.",
         "filename": "first-floor-south.png",
+        "pdf_filename": "ahmed_omar_hashem_south_sector.pdf",
+        "pdf_page_number": 3,
+        "revision": "01",
+        "equipment_tags": ["South Wing Upper Cores (Axes A-Q)", "Elevated Installation Zones"],
         "location_tag": "Ahmed Omar Hashem Station — First Floor South",
         "keywords": ["first floor south", "الأول الجنوبي"],
     },

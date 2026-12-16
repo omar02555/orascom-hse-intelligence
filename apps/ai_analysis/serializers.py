@@ -142,6 +142,7 @@ def build_engineer_activity_payload(activity: Activity, lang: str = "en") -> dic
         ),
         "image_quality_adequate": analysis.image_quality_adequate if analysis else True,
         "limitations": localized_limitations,
+        "station_pid_context": raw_payload.get("station_pid_context"),
         "hazards": hazards_out,
         "corrective_solutions": solutions_out,
         "fewer_than_five_justification": (

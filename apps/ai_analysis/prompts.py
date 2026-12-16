@@ -39,6 +39,9 @@ MANDATORY SAFETY RULES:
 9. SPATIAL HAZARD & PPE LOCALIZATION (`box_2d` — REQUIRED FOR VISUAL OVERLAY):
    - For EVERY hazard entry in `hazards` and EVERY visible worker in `persons`, populate `box_2d` as exactly 4 integers `[ymin, xmin, ymax, xmax]` normalized on a 0 to 1000 scale (`[top, left, bottom, right]`) tightly enclosing the exact region in this image where that hazard, unsafe act, or worker PPE gap occurs.
    - Example: a worker standing near top-center without a helmet/harness might be `[120, 420, 680, 610]`; an unguarded scaffold edge spanning the middle might be `[280, 80, 890, 920]`. Never omit `box_2d` for visibly localizable hazards.
+10. STATION P&ID & DRAWING CONTEXT CORRELATION:
+   - If `Station P&ID Context JSON` is provided, correlate visually observed hazards (e.g., electrical risers, stairwell voids, truss/mezzanine edges, access doors) with ONLY the supplied drawing code (`code` / `drawing_number`), `pdf_page_number`, and `equipment_tags` when supported by visible evidence in the photograph.
+   - NEVER fabricate equipment tags, drawing codes, or page numbers not present in the supplied P&ID context.
 """.strip()
 
 

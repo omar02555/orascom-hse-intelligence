@@ -669,7 +669,31 @@ def before_after_view(request):
                     request,
                     "Before / After comparison completed. Awaiting qualified HSE Manager verification for closure.",
                 )
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                set_analysis_progress(
+                    str(activity.id),
+                    percent=100,
+                    stage_label="Before / After comparison completed",
+                    stage_label_ar="اكتملت مقارنة قبل / بعد بنجاح",
+                    state="COMPLETED",
+                )
+                return JsonResponse(
+                    {
+                        "ok": True,
+                        "activity_id": str(activity.id),
+                        "progress_url": reverse("observations:analysis_progress", args=[activity.id]),
+                        "redirect_url": reverse("observations:detail", args=[activity.id]),
+                    },
+                    status=200,
+                )
             return redirect("observations:detail", pk=activity.id)
+
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            err_parts = [f"{f}: {', '.join(str(e) for e in errs)}" for f, errs in form.errors.items()]
+            return JsonResponse(
+                {"ok": False, "error": " | ".join(err_parts) or "Please check the Before / After form fields."},
+                status=400,
+            )
 
         return render(
             request,

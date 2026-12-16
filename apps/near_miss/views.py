@@ -4,8 +4,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import F
-from django.http import HttpResponse, HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from apps.audit.services import log_audit_event
 from apps.observations.models import Activity, ActivityMedia
@@ -132,9 +133,32 @@ def near_miss_index_view(request):
             if updates:
                 nm_report.save(update_fields=updates)
 
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                target_url = (
+                    reverse("near_miss:print_form", args=[nm_report.id])
+                    if request.POST.get("open_print_form") == "1"
+                    else reverse("observations:detail", args=[activity.id])
+                )
+                return JsonResponse(
+                    {
+                        "ok": True,
+                        "activity_id": str(activity.id),
+                        "progress_url": reverse("observations:analysis_progress", args=[activity.id]),
+                        "redirect_url": target_url,
+                    },
+                    status=200,
+                )
+
             if request.POST.get("open_print_form") == "1":
                 return redirect("near_miss:print_form", pk=nm_report.id)
             return redirect("observations:detail", pk=activity.id)
+
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            err_parts = [f"{f}: {', '.join(str(e) for e in errs)}" for f, errs in form.errors.items()]
+            return JsonResponse(
+                {"ok": False, "error": " | ".join(err_parts) or "Please check the Near Miss form fields."},
+                status=400,
+            )
 
         return render(
             request,

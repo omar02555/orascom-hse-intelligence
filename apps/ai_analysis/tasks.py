@@ -9,6 +9,7 @@ from django.db import transaction
 from apps.audit.services import log_audit_event
 from apps.notifications.models import Notification
 from apps.observations.models import Activity, ActivityMedia, BeforeAfterComparison
+from apps.station_diagrams.retriever import retrieve_matching_station_diagram
 
 from .before_after_analyzer import compare_before_after_photos
 from .corrective_action_generator import generate_corrective_options
@@ -140,12 +141,17 @@ def run_activity_safety_analysis_task(
             conf_threshold=yolo_conf_threshold,
         )
 
-        # Step 2: Run multimodal vision analysis with YOLO structured detections
+        # Step 2: Retrieve matching Station P&ID context & run multimodal vision analysis
+        pid_context = retrieve_matching_station_diagram(
+            work_location_text=activity.work_location_text,
+            title=activity.title,
+            description=activity.description,
+        )
         set_analysis_progress(
             activity_id,
             percent=45,
-            stage_label="Running comprehensive hazard & risk analysis",
-            stage_label_ar="جاري التحليل الشامل للمخاطر والمشاكل المحتملة...",
+            stage_label="Running comprehensive hazard & P&ID-aware risk analysis",
+            stage_label_ar="جاري التحليل الشامل للمخاطر وربطه بمخططات المحطة...",
             state="RUNNING",
             indeterminate_stage=True,
         )
@@ -157,6 +163,7 @@ def run_activity_safety_analysis_task(
             work_location_text=activity.work_location_text,
             is_near_miss=activity.is_near_miss,
             yolo_outcome=yolo_outcome,
+            pid_context=pid_context,
         )
         vision_res = outcome.result
 
@@ -227,6 +234,8 @@ def run_activity_safety_analysis_task(
         raise
 
     raw_payload = vision_res.model_dump()
+    if pid_context is not None:
+        raw_payload["station_pid_context"] = pid_context
     if plan_outcome is not None:
         raw_payload["corrective_plan"] = plan_outcome.result.model_dump()
     raw_payload["yolo_summary"] = {
