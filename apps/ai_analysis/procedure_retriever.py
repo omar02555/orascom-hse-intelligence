@@ -21,24 +21,24 @@ def retrieve_relevant_procedures(
     non-Gemini draft preview), retrieved entries are clearly tagged as
     `PENDING_CONTROLLED_COPY_VERIFICATION` and never presented as verified.
     """
-    active_qs = ProcedureExcerpt.objects.select_related(
-        "revision", "revision__procedure"
-    ).filter(
-        is_unreadable_flagged=False,
-        revision__is_current_active=True,
-        revision__verification_status=ProcedureRevision.VerificationStatus.ACTIVE_CONTROLLED,
-    )
-
-    use_pending = False
-    if not active_qs.exists():
-        if not allow_pending_fallback:
-            return []
+    if allow_pending_fallback:
         use_pending = True
+        active_qs = (
+            ProcedureExcerpt.objects.select_related("revision", "revision__procedure")
+            .filter(is_unreadable_flagged=False)
+            .exclude(revision__verification_status=ProcedureRevision.VerificationStatus.SUPERSEDED)
+        )
+    else:
+        use_pending = False
         active_qs = ProcedureExcerpt.objects.select_related(
             "revision", "revision__procedure"
-        ).filter(is_unreadable_flagged=False).exclude(
-            revision__verification_status=ProcedureRevision.VerificationStatus.SUPERSEDED
+        ).filter(
+            is_unreadable_flagged=False,
+            revision__is_current_active=True,
+            revision__verification_status=ProcedureRevision.VerificationStatus.ACTIVE_CONTROLLED,
         )
+        if not active_qs.exists():
+            return []
 
     rows = []
     by_id: dict[str, ProcedureExcerpt] = {}

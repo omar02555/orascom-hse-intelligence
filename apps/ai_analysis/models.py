@@ -11,6 +11,10 @@ from apps.observations.models import Activity
 from config.storage import private_media_storage
 
 
+def ai_annotated_image_upload_path(instance, filename: str) -> str:
+    return f"ai_annotated/{instance.activity_id}/{uuid.uuid4()}.jpg"
+
+
 class AIAnalysis(models.Model):
     class ExecutionMode(models.TextChoices):
         GEMINI_4_HYDROGEN_LIVE = "GEMINI_4_HYDROGEN_LIVE", "Gemini 4 Hydrogen (Live)"
@@ -37,6 +41,12 @@ class AIAnalysis(models.Model):
     limitations = models.JSONField(default=list)
     fewer_than_five_justification = models.TextField(blank=True, default="")
     raw_payload = models.JSONField(default=dict)
+    ai_annotated_image = models.FileField(
+        storage=private_media_storage,
+        upload_to=ai_annotated_image_upload_path,
+        blank=True,
+        null=True,
+    )
     is_immutable = models.BooleanField(default=True)
     analyzed_at = models.DateTimeField(auto_now_add=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -89,6 +99,7 @@ class DetectedHazard(models.Model):
     reasonable_safety_inference = models.TextField()
     unverifiable_from_photograph = models.JSONField(default=list)
     image_region = models.CharField(max_length=300)
+    box_2d = models.JSONField(default=list, blank=True)
     why_dangerous = models.TextField()
     potential_consequences = models.TextField()
     missing_controls = models.JSONField(default=list)

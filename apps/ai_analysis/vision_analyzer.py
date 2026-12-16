@@ -510,7 +510,7 @@ def analyze_site_photograph(
             )
             return VisionExecutionOutcome(
                 result=result,
-                model_id=REQUIRED_MODEL_ID,
+                model_id=getattr(client, "last_used_model_id", None) or REQUIRED_MODEL_ID,
                 execution_mode="GEMINI_4_HYDROGEN_LIVE",
                 interaction_id=interaction_id or "",
             )

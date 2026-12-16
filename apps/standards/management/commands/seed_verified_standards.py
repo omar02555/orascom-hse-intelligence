@@ -204,6 +204,38 @@ VERIFIED_SEED_DATA = [
             ),
         ],
     },
+    {
+        "authority": "OSHA",
+        "identifier": "29 CFR 1926.95 / 1926.96 / 1926.100",
+        "title": "Criteria for Personal Protective Equipment (Head, Foot, Eye & Body)",
+        "edition": "Current CFR",
+        "obligation_tier": "INTERNATIONAL_STANDARD",
+        "copyright_restricted": False,
+        "clauses": [
+            (
+                "1926.95(a), 1926.96 & 1926.100(a)",
+                "Mandatory Head, Protective Footwear & High-Visibility PPE",
+                "Protective equipment including head protection (hard hats), protective safety footwear, eye/face shields, and high-visibility garments shall be provided, used, and maintained in a sanitary and reliable condition wherever impact, falling-object, penetration, or struck-by hazards exist.",
+                "ppe",
+            ),
+        ],
+    },
+    {
+        "authority": "OSHA",
+        "identifier": "29 CFR 1926.1053",
+        "title": "Ladders and Safe Elevated Access",
+        "edition": "Current CFR",
+        "obligation_tier": "INTERNATIONAL_STANDARD",
+        "copyright_restricted": False,
+        "clauses": [
+            (
+                "1926.1053(b)(1) & (b)(4)-(6)",
+                "Portable Ladder Extension, Securing & Prohibited Cross-Brace Climbing",
+                "Ladders shall extend at least 3 feet (0.9 m) above the upper landing surface, be secured against displacement, used only for their designed purpose, and never substituted by climbing cross-braces or makeshift framing.",
+                "work_at_height",
+            ),
+        ],
+    },
 ]
 
 

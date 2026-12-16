@@ -24,7 +24,9 @@ from apps.ai_analysis.arabic_normalizer import (
 )
 from apps.ai_analysis.image_annotator import (
     COLOR_BY_CLASSIFICATION,
+    build_ai_hazard_boxes_from_result,
     refresh_yolo_run_annotated_image,
+    render_ai_hazard_annotated_jpeg,
     resolve_effective_box_state,
 )
 from apps.ai_analysis.models import (
@@ -351,8 +353,9 @@ def quick_photo_scan_view(request):
 
 
 def _build_detection_payload(activity: Activity, payload: dict, lang: str) -> dict:
-    """Assemble role-safe YOLO, AI cross-review, Unsafe Act/Condition, and human audit state."""
+    """Assemble role-safe YOLO, AI spatial hazard map, AI cross-review, and human audit state."""
     yolo_run = activity.latest_yolo_run
+    latest_analysis = activity.latest_analysis
     primary_media = (
         activity.media_items.filter(media_role=ActivityMedia.MediaRole.PRIMARY).first()
         or activity.media_items.first()
@@ -362,6 +365,22 @@ def _build_detection_payload(activity: Activity, payload: dict, lang: str) -> di
         reverse("observations:annotated_image", args=[activity.id])
         if (yolo_run and yolo_run.annotated_image)
         else original_url
+    )
+    ai_annotated_url = (
+        reverse("observations:ai_annotated_image", args=[activity.id])
+        if primary_media
+        else ""
+    )
+    img_w = (yolo_run.image_width if yolo_run and yolo_run.image_width else None) or (
+        primary_media.width if primary_media else 0
+    )
+    img_h = (yolo_run.image_height if yolo_run and yolo_run.image_height else None) or (
+        primary_media.height if primary_media else 0
+    )
+    ai_hazard_boxes = (
+        build_ai_hazard_boxes_from_result(latest_analysis, img_w, img_h, lang=lang)
+        if latest_analysis
+        else []
     )
 
     detected_objects = (
@@ -424,6 +443,8 @@ def _build_detection_payload(activity: Activity, payload: dict, lang: str) -> di
         "primary_media": primary_media,
         "original_image_url": original_url,
         "annotated_image_url": annotated_url,
+        "ai_annotated_image_url": ai_annotated_url,
+        "ai_hazard_boxes": ai_hazard_boxes,
         "detected_objects": detected_objects,
         "unsafe_acts": unsafe_acts,
         "unsafe_conditions": unsafe_conditions,
@@ -492,6 +513,8 @@ def activity_detail_view(request, pk):
             "primary_media": detection_ctx["primary_media"],
             "original_image_url": detection_ctx["original_image_url"],
             "annotated_image_url": detection_ctx["annotated_image_url"],
+            "ai_annotated_image_url": detection_ctx["ai_annotated_image_url"],
+            "ai_hazard_boxes": detection_ctx["ai_hazard_boxes"],
             "detected_objects": detection_ctx["detected_objects"],
             "unsafe_acts": detection_ctx["unsafe_acts"],
             "unsafe_conditions": detection_ctx["unsafe_conditions"],
@@ -925,6 +948,37 @@ def annotated_image_proxy_view(request, pk):
 
 
 @login_required
+def ai_annotated_image_proxy_view(request, pk):
+    """Serve the backend-rendered AI hazard & PPE annotated JPEG privately."""
+    activity = _get_accessible_activity_or_403(request, pk)
+    if activity is None:
+        return HttpResponseForbidden("Access denied: you cannot view another engineer's evidence.")
+
+    analysis = activity.latest_analysis
+    if analysis and analysis.ai_annotated_image:
+        resp = FileResponse(analysis.ai_annotated_image.open("rb"), content_type="image/jpeg")
+    else:
+        media = (
+            activity.media_items.filter(media_role=ActivityMedia.MediaRole.PRIMARY).first()
+            or activity.media_items.first()
+        )
+        if not media:
+            return HttpResponse("No image evidence available.", status=404)
+        with media.file.open("rb") as fh:
+            orig_bytes = fh.read()
+        if analysis:
+            ai_boxes = build_ai_hazard_boxes_from_result(analysis, media.width, media.height, lang="en")
+            rendered = render_ai_hazard_annotated_jpeg(orig_bytes, ai_boxes)
+        else:
+            rendered = orig_bytes
+        resp = HttpResponse(rendered, content_type="image/jpeg")
+
+    if request.GET.get("download") == "1":
+        resp["Content-Disposition"] = f'attachment; filename="orascom-ai-hazards-{str(activity.id)[:8]}.jpg"'
+    return resp
+
+
+@login_required
 def detection_data_json_view(request, pk):
     """Return structured YOLO + AI cross-review + human verification JSON for the viewer."""
     activity = _get_accessible_activity_or_403(request, pk)
@@ -942,6 +996,8 @@ def detection_data_json_view(request, pk):
         "activity_id": str(activity.id),
         "original_image_url": detection_ctx["original_image_url"],
         "annotated_image_url": detection_ctx["annotated_image_url"],
+        "ai_annotated_image_url": detection_ctx["ai_annotated_image_url"],
+        "ai_hazard_boxes": detection_ctx["ai_hazard_boxes"],
         "yolo_model": detection_ctx["yolo_model"],
         "detected_objects": detection_ctx["detected_objects"],
         "identified_hazards": payload.get("hazards", []),

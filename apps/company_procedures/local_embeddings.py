@@ -132,6 +132,8 @@ def hybrid_rrf_retrieve(
             rrf += 1.0 / (60.0 + lexical_rank[cid])
         if inferred_topic and ex.category == inferred_topic:
             rrf += 0.015
+        if ex.approved:
+            rrf += 0.008
         fused.append((rrf, ex))
 
     fused.sort(key=lambda pair: (-pair[0], pair[1].citation_id))

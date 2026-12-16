@@ -29,14 +29,18 @@
       <h2 style="margin:4px 0 0;">{% tr "Visual Object & Hazard Annotation Viewer" %}</h2>
     </div>
     {% if primary_media %}
-      <a href="{% url 'observations:annotated_image' pk=activity.id %}?download=1" class="secondary">⬇ {% tr "Download Annotated Image" %}</a>
+      <div class="actions-row" style="gap:8px;">
+        <a href="{% url 'observations:ai_annotated_image' pk=activity.id %}?download=1" class="primary">⬇ {% tr "Download AI Hazard Image" %}</a>
+        <a href="{% url 'observations:annotated_image' pk=activity.id %}?download=1" class="secondary">⬇ {% tr "Download YOLO Image" %}</a>
+      </div>
     {% endif %}
   </div>
 
   <div class="anno-toolbar">
     <div class="anno-btn-group">
       <button type="button" class="anno-btn active" data-anno-view="compare">{% tr "Side-by-Side Compare" %}</button>
-      <button type="button" class="anno-btn" data-anno-view="annotated">{% tr "Annotated Image" %}</button>
+      <button type="button" class="anno-btn" data-anno-view="ai">{% tr "AI Hazard Annotated" %}</button>
+      <button type="button" class="anno-btn" data-anno-view="annotated">{% tr "YOLO Object Detection" %}</button>
       <button type="button" class="anno-btn" data-anno-view="original">{% tr "Original Image" %}</button>
     </div>
     <div class="anno-btn-group">
@@ -69,11 +73,21 @@
     </div>
 
     <div id="anno-pane-annotated">
-      <p class="anno-pane-title">{% tr "Annotated Image" %} (<a href="{{ annotated_image_url }}" target="_blank" rel="noopener">JPEG</a>)</p>
+      <p class="anno-pane-title">{% tr "YOLO Object Detection" %} (<a href="{{ annotated_image_url }}" target="_blank" rel="noopener">JPEG</a>)</p>
       <div class="anno-viewport">
         <div id="anno-zoom-stage" class="anno-zoom-stage">
-          <img src="{{ original_image_url }}" alt="Interactive annotated site photograph" class="anno-stage-img">
+          <img src="{{ original_image_url }}" alt="YOLO object detection annotated photograph" class="anno-stage-img">
           <div id="anno-overlay-layer" class="anno-overlay-layer"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="anno-pane-ai-annotated">
+      <p class="anno-pane-title">{% tr "AI Hazard Annotated Image" %} — {% tr "ORASCOM HSE Intelligence" %} (<a href="{{ ai_annotated_image_url }}" target="_blank" rel="noopener">JPEG</a>)</p>
+      <div class="anno-viewport">
+        <div id="anno-ai-zoom-stage" class="anno-zoom-stage">
+          <img id="anno-ai-stage-img" src="{{ ai_annotated_image_url }}" data-orig-src="{{ original_image_url }}" data-ai-src="{{ ai_annotated_image_url }}" alt="ORASCOM HSE Intelligence hazard annotated photograph" class="anno-stage-img">
+          <div id="anno-ai-overlay-layer" class="anno-overlay-layer"></div>
         </div>
       </div>
     </div>
@@ -94,10 +108,10 @@
   {% endif %}
 
   <!-- Selected Detection Inspector & Human Verification Form -->
-  <div id="detection-inspector-card" class="inspector-box" {% if not detected_objects %}hidden{% endif %}>
+  <div id="detection-inspector-card" class="inspector-box" {% if not detected_objects and not ai_hazard_boxes %}hidden{% endif %}>
     <p class="eyebrow" style="margin:0 0 4px;">{% tr "Selected Detection Inspector" %}</p>
-    <h3 id="insp-title" style="margin:0 0 8px;">{% if not detected_objects %}-{% endif %}</h3>
-    <p class="small" style="margin:4px 0;"><strong>{% tr "Raw YOLO Output" %}:</strong> <span id="insp-raw-yolo"></span></p>
+    <h3 id="insp-title" style="margin:0 0 8px;">{% if not detected_objects and not ai_hazard_boxes %}-{% endif %}</h3>
+    <p class="small" style="margin:4px 0;"><strong id="insp-source-label">{% tr "Raw YOLO Output" %}:</strong> <span id="insp-raw-yolo"></span></p>
     <p class="small" style="margin:4px 0;"><strong>{% tr "Intelligence Cross-Review" %}:</strong> <span id="insp-ai-review"></span></p>
     <p class="small" style="margin:4px 0 12px;"><strong>{% tr "Human Verification Status" %}:</strong> <span id="insp-human-status"></span></p>
 

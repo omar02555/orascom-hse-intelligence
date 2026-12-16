@@ -273,11 +273,13 @@ def _local_hierarchy_solutions(
 def generate_corrective_options(
     *,
     hazard: DetectedHazardSchema,
+    hazards: list[DetectedHazardSchema] | None = None,
     proc_refs: list[dict],
     std_refs: list[dict],
 ) -> CorrectivePlanOutcome:
     """Generate 5+ safe Hierarchy-of-Controls options grounded in retrieved references."""
     settings = GeminiClientSettings.from_env()
+    all_hazards = list(hazards) if hazards else [hazard]
 
     source_records = [
         CitationSourceRecord(
@@ -290,29 +292,38 @@ def generate_corrective_options(
             approved=bool(r.get("approved")),
         )
         for r in proc_refs
-        if r.get("approved")
     ]
 
     if (
         settings.ai_mode == "gemini"
         and settings.external_processing_authorized
-        and settings.standards_external_authorized
         and settings.api_key
     ):
         client = GeminiHydrogenClient(settings=settings)
-        supplied_procedures = [
-            {
-                "citation_id": r["citation_id"],
-                "document_code": r["document_code"],
-                "revision": r["revision"],
-                "page": r["page"],
-                "text": r["text"],
-            }
-            for r in proc_refs
-            if r.get("approved")
-        ]
+        # Strictly never transmit confidential company procedure excerpts unless explicitly authorized.
+        supplied_procedures = (
+            [
+                {
+                    "citation_id": r["citation_id"],
+                    "document_code": r["document_code"],
+                    "title": r["title"],
+                    "revision": r["revision"],
+                    "page": r["page"],
+                    "verification_status": (
+                        "ACTIVE_CONTROLLED"
+                        if r.get("approved")
+                        else "PENDING_CONTROLLED_COPY_VERIFICATION"
+                    ),
+                    "text": r["text"],
+                }
+                for r in proc_refs
+            ]
+            if settings.standards_external_authorized
+            else []
+        )
         supplied_standards = [
             {
+                "citation_id": s["citation_id"],
                 "authority": s["authority"],
                 "identifier": s["identifier"],
                 "edition": s["edition"],
@@ -323,8 +334,9 @@ def generate_corrective_options(
         ]
         prompt = json.dumps(
             {
-                "hazard": hazard.model_dump(),
-                "approved_company_procedures": supplied_procedures,
+                "primary_hazard": hazard.model_dump(),
+                "all_detected_hazards": [h.model_dump() for h in all_hazards],
+                "company_procedures": supplied_procedures,
                 "verified_international_standards": supplied_standards,
             },
             ensure_ascii=False,
@@ -337,6 +349,8 @@ def generate_corrective_options(
                 includes_confidential_standards=bool(supplied_procedures),
                 purpose="Corrective Action Generation",
             )
+            if not isinstance(result, CorrectiveSolutionsResult):
+                result = _local_hierarchy_solutions(hazard, proc_refs, std_refs)
         except GeminiUpstreamError:
             result = _local_hierarchy_solutions(hazard, proc_refs, std_refs)
     else:

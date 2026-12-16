@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from celery import shared_task
+from django.core.files.base import ContentFile
 from django.db import transaction
 
 from apps.audit.services import log_audit_event
@@ -12,7 +13,11 @@ from apps.observations.models import Activity, ActivityMedia, BeforeAfterCompari
 from .before_after_analyzer import compare_before_after_photos
 from .corrective_action_generator import generate_corrective_options
 from .hazard_detector import classify_severity_band
-from .image_annotator import refresh_yolo_run_annotated_image
+from .image_annotator import (
+    build_ai_hazard_boxes_from_result,
+    refresh_yolo_run_annotated_image,
+    render_ai_hazard_annotated_jpeg,
+)
 from .models import (
     AIAnalysis,
     AIAnalysisReference,
@@ -38,6 +43,43 @@ CATEGORY_TO_GROUP = {
     "LONG_TERM_PREVENTIVE": CorrectiveSolution.SolutionGroup.LONG_TERM_PREVENTIVE,
     "PPE": CorrectiveSolution.SolutionGroup.PRACTICAL_SITE,
 }
+
+
+def _canonical_retrieval_categories(hazards: list[DetectedHazardSchema]) -> list[str]:
+    """Map Gemini hazard categories and observation kinds to canonical RAG categories."""
+    ordered: list[str] = []
+    seen: set[str] = set()
+
+    def _push(cat: str) -> None:
+        if cat and cat not in seen:
+            seen.add(cat)
+            ordered.append(cat)
+
+    for haz in hazards:
+        text = f"{haz.hazard_category} {haz.hazard_name} {haz.observation_kind}".lower()
+        if any(k in text for k in ("height", "scaffold", "fall", "ladder", "opening", "edge", "roof")):
+            _push("work_at_height")
+        if any(k in text for k in ("ppe", "helmet", "vest", "boot", "shoe", "barefoot", "glove", "goggle", "harness")):
+            _push("ppe")
+        if any(k in text for k in ("electr", "cable", "wire", "plug", "panel", "loto", "gfci", "voltage")):
+            _push("electrical")
+        if any(k in text for k in ("lift", "crane", "sling", "rig", "hoist", "excavator", "forklift", "vehicle")):
+            _push("lifting")
+        if any(k in text for k in ("trench", "excavat", "soil", "shor", "spoil")):
+            _push("excavation")
+        if any(k in text for k in ("fire", "weld", "hot", "cylinder", "flamm")):
+            _push("fire_hot_work")
+        if haz.hazard_category in {
+            "work_at_height",
+            "ppe",
+            "electrical",
+            "lifting",
+            "excavation",
+            "fire_hot_work",
+            "other",
+        }:
+            _push(haz.hazard_category)
+    return ordered or ["other"]
 
 
 @shared_task
@@ -127,29 +169,37 @@ def run_activity_safety_analysis_task(
             state="RUNNING",
         )
         query_terms = [activity.title, activity.description, vision_res.summary]
-        primary_cat = None
         if vision_res.hazards:
-            primary_cat = vision_res.hazards[0].hazard_category
             query_terms.extend(h.hazard_name for h in vision_res.hazards)
+            query_terms.extend(h.directly_observed_evidence for h in vision_res.hazards)
         combined_query = " ".join(t for t in query_terms if t)
+        retrieval_cats = _canonical_retrieval_categories(list(vision_res.hazards))
+        primary_cat = retrieval_cats[0]
 
-        proc_refs = retrieve_relevant_procedures(
-            combined_query,
-            category=primary_cat,
-            limit=5,
-            allow_pending_fallback=True,
-        )
-        std_refs = retrieve_relevant_standards(
-            combined_query,
-            category=primary_cat,
-            limit=5,
-        )
+        proc_refs_by_id: dict[str, dict] = {}
+        std_refs_by_id: dict[str, dict] = {}
+        for cat in retrieval_cats[:3]:
+            for pr in retrieve_relevant_procedures(
+                combined_query,
+                category=cat,
+                limit=4,
+                allow_pending_fallback=True,
+            ):
+                proc_refs_by_id.setdefault(pr["citation_id"], pr)
+            for sr in retrieve_relevant_standards(
+                combined_query,
+                category=cat,
+                limit=4,
+            ):
+                std_refs_by_id.setdefault(sr["citation_id"], sr)
+        proc_refs = sorted(proc_refs_by_id.values(), key=lambda x: -x["score"])[:6]
+        std_refs = sorted(std_refs_by_id.values(), key=lambda x: -x["score"])[:6]
 
         set_analysis_progress(
             activity_id,
             percent=88,
-            stage_label="Generating corrective actions & visual overlay",
-            stage_label_ar="جاري إعداد الحلول التصحيحية ورسم الصناديق على الصورة...",
+            stage_label="Generating per-standard corrective actions & visual overlays",
+            stage_label_ar="جاري إعداد الحلول التصحيحية حسب المعايير ورسم تحديد المخاطر...",
             state="RUNNING",
         )
         first_hazard_schema: DetectedHazardSchema | None = (
@@ -158,6 +208,7 @@ def run_activity_safety_analysis_task(
         plan_outcome = (
             generate_corrective_options(
                 hazard=first_hazard_schema,
+                hazards=list(vision_res.hazards),
                 proc_refs=proc_refs,
                 std_refs=std_refs,
             )
@@ -187,6 +238,24 @@ def run_activity_safety_analysis_task(
     }
 
     review_map = {r.detection_key: r for r in (vision_res.yolo_detection_reviews or [])}
+
+    img_w = yolo_outcome.image_width or media.width
+    img_h = yolo_outcome.image_height or media.height
+    ai_boxes = build_ai_hazard_boxes_from_result(
+        vision_res,
+        width=img_w,
+        height=img_h,
+        lang="en",
+    )
+    ai_annotated_file = None
+    try:
+        ai_annotated_bytes = render_ai_hazard_annotated_jpeg(image_bytes, ai_boxes)
+        ai_annotated_file = ContentFile(
+            ai_annotated_bytes,
+            name=f"ai_annotated_{activity.id}.jpg",
+        )
+    except Exception:
+        ai_annotated_file = None
 
     with transaction.atomic():
         yolo_run = YOLODetectionRun.objects.create(
@@ -222,6 +291,7 @@ def run_activity_safety_analysis_task(
             overall_confidence=vision_res.overall_confidence,
             limitations=vision_res.limitations,
             raw_payload=raw_payload,
+            ai_annotated_image=ai_annotated_file,
         )
 
         for det in yolo_outcome.detections:
@@ -278,6 +348,7 @@ def run_activity_safety_analysis_task(
                 reasonable_safety_inference=h.reasonable_safety_inference,
                 unverifiable_from_photograph=h.unverifiable_from_photograph,
                 image_region=h.image_region_or_description,
+                box_2d=list(h.box_2d or []),
                 why_dangerous=h.why_it_is_dangerous,
                 potential_consequences=h.potential_consequences,
                 missing_controls=h.missing_or_inadequate_controls,

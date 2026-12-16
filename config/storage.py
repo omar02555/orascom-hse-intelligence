@@ -15,6 +15,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.files.base import ContentFile, File
 from django.core.files.storage import FileSystemStorage, Storage
+from django.utils.deconstruct import deconstructible
 
 
 def _vercel_blob_configured() -> bool:
@@ -24,6 +25,7 @@ def _vercel_blob_configured() -> bool:
     )
 
 
+@deconstructible
 class PrivateMediaStorage(Storage):
     """Stores sensitive evidence privately in Vercel Blob (prod) or local FS (dev)."""
 

@@ -44,6 +44,17 @@ def sanitize_intelligence_branding(text: str) -> str:
     return cleaned
 
 
+def _sanitize_nested(val):
+    """Recursively scrub forbidden model/vendor identifiers across strings, lists, and dicts."""
+    if isinstance(val, str):
+        return sanitize_intelligence_branding(val)
+    if isinstance(val, list):
+        return [_sanitize_nested(v) for v in val]
+    if isinstance(val, dict):
+        return {k: _sanitize_nested(v) for k, v in val.items()}
+    return val
+
+
 def _raw_lookup_maps(analysis) -> tuple[dict, list[dict], list[dict]]:
     raw_payload = (analysis.raw_payload or {}) if analysis else {}
     raw_hazards = raw_payload.get("hazards") or []
@@ -75,7 +86,7 @@ def build_engineer_activity_payload(activity: Activity, lang: str = "en") -> dic
                 "practical_recommendations": haz.recommended_corrective_actions,
                 "physical_checks_needed": haz.unverifiable_from_photograph,
             }
-            hazards_out.append(localize_hazard_dict(item, raw_haz, lang))
+            hazards_out.append(_sanitize_nested(localize_hazard_dict(item, raw_haz, lang)))
 
         for idx, sol in enumerate(analysis.solutions.all()):
             raw_sol = raw_solutions[idx] if idx < len(raw_solutions) else {}
@@ -95,7 +106,7 @@ def build_engineer_activity_payload(activity: Activity, lang: str = "en") -> dic
                 "permanence": sol.permanence,
                 "additional_verification_needed": sol.additional_verification_needed,
             }
-            solutions_out.append(localize_solution_dict(item, raw_sol, lang))
+            solutions_out.append(_sanitize_nested(localize_solution_dict(item, raw_sol, lang)))
 
     clean_summary = sanitize_intelligence_branding(analysis.summary) if analysis else ""
     clean_limitations = (
@@ -171,7 +182,7 @@ def build_manager_activity_payload(activity: Activity, lang: str = "en") -> dict
                 "confidence_level": haz.confidence_level,
                 "uncertainties": haz.uncertainties,
             }
-            manager_hazards.append(localize_hazard_dict(item, raw_haz, lang))
+            manager_hazards.append(_sanitize_nested(localize_hazard_dict(item, raw_haz, lang)))
 
         for ref in analysis.references.select_related(
             "standard_clause__standard",

@@ -63,6 +63,11 @@ class PersonPPEObservation(StrictModel):
         description="Anonymous image-local label such as Person A or Person B, never an identity.",
     )
     location_in_frame: str = Field(max_length=180)
+    box_2d: list[int] = Field(
+        default_factory=list,
+        max_length=4,
+        description="2D bounding box [ymin, xmin, ymax, xmax] normalized 0-1000 enclosing this person on the image.",
+    )
     helmet: PPEStatus
     vest: PPEStatus
     eye_protection: PPEStatus
@@ -75,6 +80,11 @@ class DetectedHazardSchema(StrictModel):
     hazard_name: str = Field(min_length=2, max_length=200)
     hazard_category: str = Field(min_length=2, max_length=100)
     observation_kind: ObservationKind = "UNSAFE_CONDITION"
+    box_2d: list[int] = Field(
+        default_factory=list,
+        max_length=4,
+        description="2D bounding box [ymin, xmin, ymax, xmax] normalized 0-1000 enclosing this hazard region on the image.",
+    )
     directly_observed_evidence: str = Field(min_length=5, max_length=1500)
     reasonable_safety_inference: str = Field(min_length=5, max_length=1500)
     unverifiable_from_photograph: list[str] = Field(min_length=1, max_length=12)
