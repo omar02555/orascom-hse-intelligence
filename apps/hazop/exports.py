@@ -93,36 +93,52 @@ def export_hazop_excel_bytes(study: HazopStudy) -> bytes:
 
 
 def export_hazop_pdf_bytes(study: HazopStudy) -> bytes:
-    buf = BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=landscape(A4))
-    styles = getSampleStyleSheet()
-    elements = [
-        Paragraph(f"ORASCOM HAZOP Study (IEC 61882): {study.title}", styles["Title"]),
-        Paragraph(
-            f"Facility: {study.facility_type or 'N/A'} | Phase: {study.lifecycle_phase or 'N/A'}",
-            styles["Normal"],
-        ),
-        Spacer(1, 12),
+    from apps.ai_analysis.study_report_pdf import build_21_section_study_pdf
+
+    deviations = list(study.deviations.all())
+    rows_meta = [
+        {
+            "ref": f"{d.node_id_label}/{d.deviation_id}",
+            "initial_band": str((d.initial_risk or {}).get("level") or "UNSCORED"),
+            "current_band": str((d.current_risk or {}).get("level") or "UNSCORED"),
+            "residual_band": str((d.residual_risk or {}).get("level") or "UNSCORED"),
+            "recommendations": "; ".join(d.recommendations or []),
+            "action_party": d.action_party or "—",
+        }
+        for d in deviations
     ]
-    rows = [["Dev ID", "Node", "Deviation", "Causes", "Consequences", "Initial", "Residual", "Action Party"]]
-    for d in study.deviations.all():
-        rows.append([
-            d.deviation_id,
+    register_matrix = [
+        [
             d.node_id_label,
-            d.deviation[:35],
-            "; ".join(d.causes)[:55],
-            d.consequences_unmitigated[:65],
-            (d.initial_risk or {}).get("level", "NOT_CONFIGURED"),
-            (d.residual_risk or {}).get("level", "NOT_CONFIGURED"),
-            d.action_party[:22],
-        ])
-    tbl = Table(rows, repeatRows=1)
-    tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#204d42")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-        ("FONTSIZE", (0, 0), (-1, -1), 8),
-    ]))
-    elements.append(tbl)
-    doc.build(elements)
-    return buf.getvalue()
+            d.deviation_id,
+            f"{d.guideword} {d.parameter} ({d.deviation})",
+            d.design_intent,
+            "\n".join(d.causes or []),
+            d.consequences_unmitigated,
+            "\n".join(d.existing_safeguards or []),
+            str((d.initial_risk or {}).get("level") or "UNSCORED"),
+            "\n".join(d.recommendations or []),
+            str((d.residual_risk or {}).get("level") or "UNSCORED"),
+            d.supporting_pid_ref or "—",
+            d.action_party or "—",
+        ]
+        for d in deviations
+    ]
+    mah_rows = [
+        f"{d.node_id_label}/{d.deviation_id} ({d.deviation}): {d.consequences_unmitigated}"
+        for d in deviations
+        if d.mah_candidate
+    ]
+    return build_21_section_study_pdf(
+        study_type="HAZOP",
+        study=study,
+        rows=rows_meta,
+        register_headers=[
+            "Node", "Dev ID", "Deviation", "Design Intent", "Causes",
+            "Consequences", "Existing Safeguards", "Initial Risk",
+            "Recommendations", "Residual Risk", "P&ID Ref", "Action Party",
+        ],
+        register_matrix=register_matrix,
+        col_widths=[40, 42, 72, 72, 72, 75, 72, 52, 85, 52, 60, 68],
+        mah_rows=mah_rows,
+    )

@@ -2,14 +2,24 @@ from __future__ import annotations
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse, HttpResponseForbidden
+from django.db.models import Q
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from apps.audit.services import log_audit_event
 from apps.risk_assessment.engine import (
     MatrixNotActiveError,
     calculate_hse_p04_risk,
     get_or_create_default_matrix,
+)
+from apps.risk_assessment.models import StudySupportingDocument
+from apps.risk_assessment.study_views_helper import (
+    handle_study_review_transition,
+    launch_autonomous_study_thread,
+    save_supporting_documents,
+    study_progress_json_response,
 )
 
 from .exports import export_hazid_excel_bytes, export_hazid_pdf_bytes
@@ -21,7 +31,10 @@ def hazid_index_view(request):
     studies = HazidStudy.objects.for_user(request.user).prefetch_related("hazards")
     if request.method == "POST":
         title = request.POST.get("title", "").strip()
+        is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
         if len(title) < 3:
+            if is_ajax:
+                return JsonResponse({"ok": False, "error": "Study title is required (min 3 characters)."}, status=400)
             messages.error(request, "Study title is required.")
             return redirect("hazid:index")
         study = HazidStudy.objects.create(
@@ -35,6 +48,9 @@ def hazid_index_view(request):
             key_instrument_list=request.POST.get("key_instrument_list", "").strip(),
             organizational_context=request.POST.get("organizational_context", "").strip(),
         )
+        save_supporting_documents(request, study_type="HAZID", study_id=study.id)
+        matrix_choice = request.POST.get("matrix_choice", "5x5").strip()
+        launch_autonomous_study_thread(study_type="HAZID", study_obj=study, matrix_choice=matrix_choice)
         log_audit_event(
             action="HAZID_STUDY_CREATED",
             actor=request.user,
@@ -42,10 +58,47 @@ def hazid_index_view(request):
             target_id=str(study.id),
             request=request,
         )
-        messages.success(request, f"HAZID study '{study.title}' created.")
+        if is_ajax:
+            return JsonResponse({
+                "ok": True,
+                "progress_url": reverse("hazid:progress", kwargs={"pk": study.id}),
+                "redirect_url": reverse("hazid:detail", kwargs={"pk": study.id}),
+            })
+        messages.success(request, f"Autonomous HAZID study '{study.title}' launched.")
         return redirect("hazid:detail", pk=study.id)
 
-    return render(request, "hazid/index.html", {"studies": studies[:50]})
+    return render(
+        request,
+        "hazid/index.html",
+        {
+            "studies": studies[:50],
+            "doc_categories": StudySupportingDocument.DocCategory.choices,
+        },
+    )
+
+
+@login_required
+def hazid_progress_view(request, pk):
+    study = get_object_or_404(HazidStudy, pk=pk)
+    if not request.user.is_hse_manager and study.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    return study_progress_json_response(
+        study.generation_progress_key,
+        reverse("hazid:detail", kwargs={"pk": study.id}),
+    )
+
+
+@login_required
+@require_POST
+def hazid_review_status_view(request, pk):
+    study = get_object_or_404(HazidStudy, pk=pk)
+    if not request.user.is_hse_manager and study.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    if handle_study_review_transition(request, study, target_type="hazid_study"):
+        messages.success(request, f"Study status updated to {study.get_study_status_display()}.")
+    else:
+        messages.error(request, "Invalid status or insufficient permissions.")
+    return redirect("hazid:detail", pk=study.id)
 
 
 @login_required
@@ -111,10 +164,27 @@ def hazid_detail_view(request, pk):
         messages.success(request, f"HAZID entry {h_no} added.")
         return redirect("hazid:detail", pk=study.id)
 
+    hazards_qs = study.hazards.all()
+    q = request.GET.get("q", "").strip()
+    if q:
+        hazards_qs = hazards_qs.filter(
+            Q(h_no__icontains=q)
+            | Q(guideword__icontains=q)
+            | Q(hazard_description__icontains=q)
+            | Q(top_event__icontains=q)
+            | Q(action_party__icontains=q)
+        )
+    supporting_docs = StudySupportingDocument.objects.filter(study_type="HAZID", study_id=study.id)
     return render(
         request,
         "hazid/detail.html",
-        {"study": study, "hazards": study.hazards.all(), "matrix": matrix},
+        {
+            "study": study,
+            "hazards": hazards_qs,
+            "matrix": matrix,
+            "q": q,
+            "supporting_docs": supporting_docs,
+        },
     )
 
 

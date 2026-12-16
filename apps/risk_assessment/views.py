@@ -4,8 +4,10 @@ from io import BytesIO
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse, HttpResponseForbidden
+from django.db.models import Q
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 import openpyxl
@@ -18,7 +20,14 @@ from .engine import (
     calculate_hse_p04_risk,
     get_or_create_default_matrix,
 )
-from .models import RiskAssessment, RiskAssessmentHazard, RiskMatrixConfig
+from .exports import export_risk_pdf_bytes
+from .models import RiskAssessment, RiskAssessmentHazard, RiskMatrixConfig, StudySupportingDocument
+from .study_views_helper import (
+    handle_study_review_transition,
+    launch_autonomous_study_thread,
+    save_supporting_documents,
+    study_progress_json_response,
+)
 
 
 @login_required
@@ -28,16 +37,25 @@ def risk_index_view(request):
 
     if request.method == "POST":
         title = request.POST.get("title", "").strip()
+        is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
         if len(title) < 3:
+            if is_ajax:
+                return JsonResponse({"ok": False, "error": "Study title is required (min 3 characters)."}, status=400)
             messages.error(request, "Assessment title is required (min 3 characters).")
             return redirect("risk_assessment:index")
         assessment = RiskAssessment.objects.create(
             owner=request.user,
             title=title[:200],
+            purpose=request.POST.get("purpose", "").strip(),
+            scope=request.POST.get("scope", "").strip(),
+            process_design_parameters=request.POST.get("process_design_parameters", "").strip(),
             description=request.POST.get("description", "").strip(),
             activity_type=request.POST.get("activity_type", "").strip()[:100],
             location=request.POST.get("location", "").strip()[:200],
         )
+        save_supporting_documents(request, study_type="RISK_ASSESSMENT", study_id=assessment.id)
+        matrix_choice = request.POST.get("matrix_choice", "5x5").strip()
+        launch_autonomous_study_thread(study_type="RISK_ASSESSMENT", study_obj=assessment, matrix_choice=matrix_choice)
         log_audit_event(
             action="RISK_ASSESSMENT_CREATED",
             actor=request.user,
@@ -45,7 +63,13 @@ def risk_index_view(request):
             target_id=str(assessment.id),
             request=request,
         )
-        messages.success(request, f"Risk Assessment '{assessment.title}' created.")
+        if is_ajax:
+            return JsonResponse({
+                "ok": True,
+                "progress_url": reverse("risk_assessment:progress", kwargs={"pk": assessment.id}),
+                "redirect_url": reverse("risk_assessment:detail", kwargs={"pk": assessment.id}),
+            })
+        messages.success(request, f"Autonomous Risk Assessment '{assessment.title}' launched.")
         return redirect("risk_assessment:detail", pk=assessment.id)
 
     defn = matrix.matrix_definition or {}
@@ -144,8 +168,33 @@ def risk_index_view(request):
             "lik_cols": lik_cols,
             "risk_bands_legend": risk_bands_legend,
             "receptor_policies": RiskMatrixConfig.ReceptorPolicy.choices,
+            "doc_categories": StudySupportingDocument.DocCategory.choices,
         },
     )
+
+
+@login_required
+def risk_progress_view(request, pk):
+    assessment = get_object_or_404(RiskAssessment, pk=pk)
+    if not request.user.is_hse_manager and assessment.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    return study_progress_json_response(
+        assessment.generation_progress_key,
+        reverse("risk_assessment:detail", kwargs={"pk": assessment.id}),
+    )
+
+
+@login_required
+@require_POST
+def risk_review_status_view(request, pk):
+    assessment = get_object_or_404(RiskAssessment, pk=pk)
+    if not request.user.is_hse_manager and assessment.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    if handle_study_review_transition(request, assessment, target_type="risk_assessment"):
+        messages.success(request, f"Study status updated to {assessment.get_study_status_display()}.")
+    else:
+        messages.error(request, "Invalid status or insufficient permissions.")
+    return redirect("risk_assessment:detail", pk=assessment.id)
 
 
 @manager_required
@@ -237,13 +286,25 @@ def risk_detail_view(request, pk):
         messages.success(request, "Hazard row added to Risk Assessment.")
         return redirect("risk_assessment:detail", pk=assessment.id)
 
+    hazards_qs = assessment.hazards.all()
+    q = request.GET.get("q", "").strip()
+    if q:
+        hazards_qs = hazards_qs.filter(
+            Q(risk_ref_no__icontains=q)
+            | Q(activity_step__icontains=q)
+            | Q(potential_hazard__icontains=q)
+            | Q(action_party__icontains=q)
+        )
+    supporting_docs = StudySupportingDocument.objects.filter(study_type="RISK_ASSESSMENT", study_id=assessment.id)
     return render(
         request,
         "risk_assessment/detail.html",
         {
             "assessment": assessment,
-            "hazards": assessment.hazards.all(),
+            "hazards": hazards_qs,
             "matrix": matrix,
+            "q": q,
+            "supporting_docs": supporting_docs,
         },
     )
 
@@ -300,4 +361,15 @@ def export_risk_excel_view(request, pk):
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
     resp["Content-Disposition"] = f'attachment; filename="RiskAssessment_{assessment.id}.xlsx"'
+    return resp
+
+
+@login_required
+def export_risk_pdf_view(request, pk):
+    assessment = get_object_or_404(RiskAssessment, pk=pk)
+    if not request.user.is_hse_manager and assessment.owner_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    data = export_risk_pdf_bytes(assessment)
+    resp = HttpResponse(data, content_type="application/pdf")
+    resp["Content-Disposition"] = f'attachment; filename="RiskAssessment_{assessment.id}.pdf"'
     return resp

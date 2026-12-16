@@ -82,6 +82,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 borderWidth: isLine ? 2.5 : 1.5,
                 tension: 0.25,
                 fill: isLine,
+                spanGaps: isLine,
                 borderRadius: isBar ? 6 : 0,
                 pointRadius: isLine ? (rawValues.length <= 2 ? 6 : 3.5) : 0,
                 pointHoverRadius: isLine ? 8 : 0,

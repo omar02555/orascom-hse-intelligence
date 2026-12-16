@@ -109,15 +109,39 @@ def compute_ten_charts_payload(params=None) -> dict:
     activities = list(qs)
     hazards = list(DetectedHazard.objects.filter(analysis__activity__in=qs).select_related("analysis__activity"))
 
-    # 1. Engineer Activity Comparison
-    eng_counts = Counter(a.engineer.full_name for a in activities)
+    # 1. Engineer Activity Comparison (group by engineer_id; disambiguate shared full names)
+    name_to_ids = defaultdict(set)
+    eng_names = {}
+    eng_id_counts = Counter()
+    for a in activities:
+        name_to_ids[a.engineer.full_name].add(a.engineer_id)
+        eng_names[a.engineer_id] = (a.engineer.full_name, a.engineer.email)
+        eng_id_counts[a.engineer_id] += 1
+    eng_counts = {}
+    for eng_id, count in eng_id_counts.items():
+        full_name, email = eng_names[eng_id]
+        label = f"{full_name} ({email})" if len(name_to_ids[full_name]) > 1 else full_name
+        eng_counts[label] = count
     # 2. Engineer Activity Timeline (by day)
-    day_counts = Counter(a.created_at.strftime("%Y-%m-%d") for a in activities)
-    sorted_days = sorted(day_counts.keys())
+    day_counts = Counter(timezone.localtime(a.created_at).date() for a in activities)
+    if day_counts:
+        min_day = min(day_counts.keys())
+        max_day = max(day_counts.keys())
+        span_days = (max_day - min_day).days
+        all_days_dt = [min_day + timedelta(days=i) for i in range(span_days + 1)]
+        sorted_days = [d.strftime("%Y-%m-%d") for d in all_days_dt]
+        day_counts_str = {d.strftime("%Y-%m-%d"): day_counts.get(d, 0) for d in all_days_dt}
+    else:
+        sorted_days = []
+        day_counts_str = {}
+    day_counts = day_counts_str
     # 3. Hazard Category Distribution (normalize snake_case / casing cleanly)
     def _norm_cat(raw_cat: str) -> str:
         c = (raw_cat or "other").strip()
-        return c.replace("_", " ").title() if "_" in c else c.title()
+        text = c.replace("_", " ").title() if "_" in c else c.title()
+        for acr in ("PPE", "LOTO", "MEWP", "PTW", "HSE"):
+            text = text.replace(acr.title(), acr)
+        return text
 
     cat_counts = Counter(_norm_cat(h.hazard_category) for h in hazards)
     # 4. Critical vs Non-Critical Findings
@@ -125,7 +149,7 @@ def compute_ten_charts_payload(params=None) -> dict:
     non_critical_n = len(hazards) - critical_n
     # 5. Near Miss Trends (by day)
     nm_days = Counter(
-        a.created_at.strftime("%Y-%m-%d")
+        timezone.localtime(a.created_at).strftime("%Y-%m-%d")
         for a in activities
         if a.activity_type == Activity.ActivityType.NEAR_MISS or a.is_near_miss
     )
@@ -146,12 +170,12 @@ def compute_ten_charts_payload(params=None) -> dict:
     # 9. Observation Quality Trends (completeness rate by day)
     day_complete = defaultdict(lambda: [0, 0])
     for a in activities:
-        d = a.created_at.strftime("%Y-%m-%d")
+        d = timezone.localtime(a.created_at).strftime("%Y-%m-%d")
         day_complete[d][1] += 1
         if a.description.strip() and a.media_items.exists():
             day_complete[d][0] += 1
     quality_series = [
-        round((day_complete[d][0] / day_complete[d][1]) * 100.0, 1) if day_complete[d][1] else 0.0
+        round((day_complete[d][0] / day_complete[d][1]) * 100.0, 1) if day_complete[d][1] else None
         for d in sorted_days
     ]
     # 10. Activity Volume Over Time (cumulative)

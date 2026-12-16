@@ -1,67 +1,97 @@
 {% extends "base.html" %}
-{% block title %}{{ assessment.title }} — Risk Assessment{% endblock %}
+{% load hse_i18n %}
+{% block title %}{{ assessment.title }} — {% tr "Risk Assessment" %}{% endblock %}
 
 {% block content %}
 <div class="page-heading">
   <div>
-    <p class="eyebrow">RISK ASSESSMENT</p>
+    <p class="eyebrow">AUTONOMOUS SEMI-QUANTITATIVE RISK ASSESSMENT · {{ assessment.get_study_status_display }}</p>
     <h1>{{ assessment.title }}</h1>
-    <p class="muted">{{ assessment.activity_type }} {% if assessment.location %}· {{ assessment.location }}{% endif %}</p>
+    <p class="muted">{{ assessment.purpose|default:"Purpose not specified" }}</p>
   </div>
-  <div class="actions-row">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a href="{% url 'risk_assessment:export_pdf' pk=assessment.id %}" class="primary">Download 21-Section PDF</a>
     <a href="{% url 'risk_assessment:export_excel' pk=assessment.id %}" class="secondary">Export Excel</a>
-    <a href="{% url 'risk_assessment:index' %}" class="secondary">← Back</a>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>Executive Summary &amp; Design Context</h3>
+    <p>{{ assessment.description|default:"Generated assessment summary pending." }}</p>
+    <p class="small muted"><strong>Scope:</strong> {{ assessment.scope|default:"—" }}</p>
+    <p class="small muted"><strong>Design Parameters:</strong> {{ assessment.process_design_parameters|default:"—" }}</p>
+  </div>
+  <div class="card">
+    <h3>Technical Review &amp; Quality Control</h3>
+    <p><strong>Status:</strong> <span class="badge">{{ assessment.get_study_status_display }}</span></p>
+    <p class="small">{{ assessment.qc_validation_report.qc_summary|default:"Independent technical review required prior to formal engineering sign-off." }}</p>
+    {% if assessment.assumptions_and_limitations %}
+      <ul class="small">
+        {% for item in assessment.assumptions_and_limitations %}
+          <li>{{ item }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <form method="post" action="{% url 'risk_assessment:review_status' pk=assessment.id %}" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+      {% csrf_token %}
+      <button type="submit" name="new_study_status" value="UNDER_REVIEW" class="secondary">Mark Under Review</button>
+      {% if request.user.is_hse_manager %}
+        <button type="submit" name="new_study_status" value="APPROVED" class="primary">Approve Study</button>
+      {% endif %}
+      <button type="submit" name="new_study_status" value="REQUIRES_REVISION" class="secondary">Requires Revision</button>
+    </form>
   </div>
 </div>
 
 <div class="card">
-  <h3>Add Hazard Row</h3>
-  <form method="post">
-    {% csrf_token %}
-    <div class="form-grid">
-      <label class="form-field">Activity Step<input type="text" name="activity_step" required></label>
-      <label class="form-field">Potential Hazard<input type="text" name="potential_hazard" required></label>
-      <label class="form-field">Causes (one per line)<textarea name="causes" rows="2"></textarea></label>
-      <label class="form-field">Consequences<textarea name="consequences" rows="2"></textarea></label>
-      <label class="form-field">Existing Controls<textarea name="existing_controls" rows="2"></textarea></label>
-      <label class="form-field">Recommended Control<textarea name="recommended_control" rows="2" required></textarea></label>
-    </div>
-    {% if matrix.production_scoring_active %}
-      <div class="form-grid">
-        <label class="form-field">Unmitigated Likelihood (1-5)<input type="number" name="unmitigated_likelihood" min="1" max="5" required></label>
-        <label class="form-field">Unmitigated Severity (1-5)<input type="number" name="unmitigated_severity" min="1" max="5" required></label>
-        <label class="form-field">Controlled Likelihood (1-5)<input type="number" name="controlled_likelihood" min="1" max="5" required></label>
-        <label class="form-field">Controlled Severity (1-5)<input type="number" name="controlled_severity" min="1" max="5" required></label>
-      </div>
-    {% endif %}
-    <button type="submit" class="primary">Add Hazard</button>
-  </form>
-</div>
-
-<div class="card">
-  <h3>Hazard Register ({{ hazards|length }})</h3>
+  <div class="page-heading" style="margin-bottom:10px;">
+    <h3>Semi-Quantitative Risk Register ({{ hazards|length }} Scenarios)</h3>
+    <form method="get" style="display:flex;gap:8px;">
+      <input type="text" name="q" value="{{ q }}" placeholder="Filter Ref, Activity, Hazard, Owner..." style="width:260px;">
+      <button type="submit" class="secondary">Filter</button>
+    </form>
+  </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Step</th><th>Hazard</th><th>Recommended Control</th><th>Unmitigated</th><th>Controlled</th></tr></thead>
+      <thead>
+        <tr>
+          <th>Ref</th>
+          <th>Activity / Equipment</th>
+          <th>Hazard Description</th>
+          <th>Who Harmed</th>
+          <th>Consequences</th>
+          <th>Initial Risk</th>
+          <th>Existing Controls</th>
+          <th>Proposed Controls &amp; Standards</th>
+          <th>Residual Risk</th>
+          <th>Action Party</th>
+        </tr>
+      </thead>
       <tbody>
         {% for h in hazards %}
         <tr>
-          <td>{{ h.activity_step }}</td>
-          <td><strong>{{ h.potential_hazard }}</strong></td>
-          <td>{{ h.recommended_control }}</td>
+          <td><strong>{{ h.risk_ref_no|default:forloop.counter }}</strong></td>
+          <td>{{ h.activity_step }}<br><span class="small muted">{{ h.location }}</span></td>
+          <td>{{ h.potential_hazard }}</td>
+          <td>{{ h.who_might_be_harmed|default:"Site Personnel" }}</td>
+          <td>{{ h.consequences }}</td>
+          <td>L:{{ h.unmitigated_likelihood|default:"—" }} S:{{ h.unmitigated_severity|default:"—" }}<br><strong>{{ h.unmitigated_score|default:"—" }} ({{ h.unmitigated_band|default:"UNSCORED" }})</strong></td>
+          <td>{{ h.existing_controls }}</td>
           <td>
-            {% if h.unmitigated_score %}
-              <span class="badge {% if h.unmitigated_band == 'LOW' %}risk-pill-low{% elif h.unmitigated_band == 'MEDIUM' %}risk-pill-medium{% else %}risk-pill-high{% endif %}">{{ h.unmitigated_score }} ({{ h.unmitigated_band }})</span>
-            {% else %}{{ h.risk_scoring_status }}{% endif %}
+            <ul style="margin:0;padding-left:16px;">
+              {% for ctrl in h.proposed_controls_with_standards %}
+                <li>{{ ctrl }}</li>
+              {% empty %}
+                <li>{{ h.recommended_control }}</li>
+              {% endfor %}
+            </ul>
           </td>
-          <td>
-            {% if h.controlled_score %}
-              <span class="badge {% if h.controlled_band == 'LOW' %}risk-pill-low{% elif h.controlled_band == 'MEDIUM' %}risk-pill-medium{% else %}risk-pill-high{% endif %}">{{ h.controlled_score }} ({{ h.controlled_band }})</span>
-            {% else %}{{ h.risk_scoring_status }}{% endif %}
-          </td>
+          <td>L:{{ h.controlled_likelihood|default:"—" }} S:{{ h.controlled_severity|default:"—" }}<br><strong>{{ h.controlled_score|default:"—" }} ({{ h.controlled_band|default:"UNSCORED" }})</strong></td>
+          <td>{{ h.action_party }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="muted">No hazards added yet.</td></tr>
+        <tr><td colspan="10" class="muted">No risk scenarios match the current filter.</td></tr>
         {% endfor %}
       </tbody>
     </table>

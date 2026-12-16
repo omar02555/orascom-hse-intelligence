@@ -1,67 +1,96 @@
 {% extends "base.html" %}
-{% block title %}{{ study.title }} — HAZID Study{% endblock %}
+{% load hse_i18n %}
+{% block title %}{{ study.title }} — {% tr "HAZID Study" %}{% endblock %}
 
 {% block content %}
 <div class="page-heading">
   <div>
-    <p class="eyebrow">HAZID STUDY</p>
+    <p class="eyebrow">AUTONOMOUS HAZID STUDY · {{ study.get_study_status_display }}</p>
     <h1>{{ study.title }}</h1>
-    <p class="muted">{{ study.purpose }}</p>
+    <p class="muted">{{ study.purpose|default:"Purpose not specified" }}</p>
   </div>
-  <div class="actions-row">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a href="{% url 'hazid:export_pdf' pk=study.id %}" class="primary">Download 21-Section PDF</a>
     <a href="{% url 'hazid:export_excel' pk=study.id %}" class="secondary">Export Excel</a>
-    <a href="{% url 'hazid:export_pdf' pk=study.id %}" class="secondary">Export PDF</a>
-    <a href="{% url 'hazid:index' %}" class="secondary">← Back</a>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>Executive Summary &amp; Scope</h3>
+    <p>{{ study.executive_summary|default:"Generated study summary pending." }}</p>
+    <p class="small muted"><strong>Scope:</strong> {{ study.scope|default:"—" }}</p>
+    <p class="small muted"><strong>Design Parameters:</strong> {{ study.process_design_parameters|default:"—" }}</p>
+  </div>
+  <div class="card">
+    <h3>Technical Review &amp; Quality Control</h3>
+    <p><strong>Status:</strong> <span class="badge">{{ study.get_study_status_display }}</span></p>
+    <p class="small">{{ study.qc_validation_report.qc_summary|default:"Independent technical review required prior to formal engineering sign-off." }}</p>
+    {% if study.assumptions_and_limitations %}
+      <ul class="small">
+        {% for item in study.assumptions_and_limitations %}
+          <li>{{ item }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <form method="post" action="{% url 'hazid:review_status' pk=study.id %}" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+      {% csrf_token %}
+      <button type="submit" name="new_study_status" value="UNDER_REVIEW" class="secondary">Mark Under Review</button>
+      {% if request.user.is_hse_manager %}
+        <button type="submit" name="new_study_status" value="APPROVED" class="primary">Approve Study</button>
+      {% endif %}
+      <button type="submit" name="new_study_status" value="REQUIRES_REVISION" class="secondary">Requires Revision</button>
+    </form>
   </div>
 </div>
 
 <div class="card">
-  <h3>Add HAZID Worksheet Row</h3>
-  <form method="post">
-    {% csrf_token %}
-    <div class="form-grid">
-      <label class="form-field">Guideword<input type="text" name="guideword" required placeholder="e.g. Loss of Containment / Dropped Object"></label>
-      <label class="form-field">Source Location<input type="text" name="source_location" required></label>
-      <label class="form-field">Hazard Description<textarea name="hazard_description" rows="2" required></textarea></label>
-      <label class="form-field">Top Event<input type="text" name="top_event" required></label>
-      <label class="form-field">Possible Causes<textarea name="possible_causes" rows="2"></textarea></label>
-      <label class="form-field">Consequences<textarea name="consequences" rows="2"></textarea></label>
-      <label class="form-field">Recommendations (one per line)<textarea name="recommendations" rows="2"></textarea></label>
-      <label class="form-field">MAH Candidate
-        <select name="mah"><option value="No">No</option><option value="Yes">Yes</option></select>
-      </label>
-      <label class="form-field">Action Party<input type="text" name="action_party"></label>
-    </div>
-    {% if matrix.production_scoring_active %}
-      <div class="form-grid">
-        <label class="form-field">Initial L (1-5)<input type="number" name="initial_likelihood" min="1" max="5" required></label>
-        <label class="form-field">Initial S (1-5)<input type="number" name="initial_severity" min="1" max="5" required></label>
-        <label class="form-field">Residual L (1-5)<input type="number" name="residual_likelihood" min="1" max="5" required></label>
-        <label class="form-field">Residual S (1-5)<input type="number" name="residual_severity" min="1" max="5" required></label>
-      </div>
-    {% endif %}
-    <button type="submit" class="primary">Add Hazard Entry</button>
-  </form>
-</div>
-
-<div class="card">
-  <h3>HAZID Worksheet ({{ hazards|length }})</h3>
+  <div class="page-heading" style="margin-bottom:10px;">
+    <h3>HAZID Register ({{ hazards|length }} Hazards)</h3>
+    <form method="get" style="display:flex;gap:8px;">
+      <input type="text" name="q" value="{{ q }}" placeholder="Filter H-No, guideword, hazard, owner..." style="width:260px;">
+      <button type="submit" class="secondary">Filter</button>
+    </form>
+  </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>H-No</th><th>Guideword</th><th>Hazard Description</th><th>Top Event</th><th>MAH</th><th>Initial</th><th>Residual</th></tr></thead>
+      <thead>
+        <tr>
+          <th>H-No</th>
+          <th>Guideword</th>
+          <th>Hazard / Issue</th>
+          <th>Causes &amp; Top Event</th>
+          <th>Consequences</th>
+          <th>MAH</th>
+          <th>Initial Risk</th>
+          <th>Existing Controls</th>
+          <th>Recommendations &amp; ISD</th>
+          <th>Residual Risk</th>
+          <th>Action Party</th>
+        </tr>
+      </thead>
       <tbody>
         {% for h in hazards %}
         <tr>
-          <td><code>{{ h.h_no }}</code></td>
+          <td><strong>{{ h.h_no }}</strong></td>
           <td>{{ h.guideword }}</td>
-          <td>{{ h.hazard_description }}</td>
-          <td>{{ h.top_event }}</td>
+          <td>{{ h.hazard_description }}<br><span class="small muted">{{ h.source_location }}</span></td>
+          <td>{{ h.possible_causes }}<br><span class="small"><strong>Top:</strong> {{ h.top_event }}</span></td>
+          <td>{{ h.consequences }}<br>{% if h.worst_credible_consequence %}<span class="small muted">Worst: {{ h.worst_credible_consequence }}</span>{% endif %}</td>
           <td>{{ h.mah }}</td>
-          <td>{{ h.initial_ranking }}</td>
-          <td>{{ h.residual_ranking }}</td>
+          <td>{{ h.initial_risk_level|default:h.initial_ranking }}</td>
+          <td>{{ h.existing_controls }}</td>
+          <td>
+            <ul style="margin:0;padding-left:16px;">
+              {% for r in h.recommendations %}<li>{{ r }}</li>{% endfor %}
+            </ul>
+            {% if h.isd_opportunities %}<span class="small muted">ISD: {{ h.isd_opportunities }}</span>{% endif %}
+          </td>
+          <td>{{ h.residual_risk_level|default:h.residual_ranking }}</td>
+          <td>{{ h.action_party }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="muted">No HAZID hazards recorded yet.</td></tr>
+        <tr><td colspan="11" class="muted">No HAZID rows match the current filter.</td></tr>
         {% endfor %}
       </tbody>
     </table>

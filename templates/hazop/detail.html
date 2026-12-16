@@ -1,78 +1,98 @@
 {% extends "base.html" %}
-{% block title %}{{ study.title }} — HAZOP Study{% endblock %}
+{% load hse_i18n %}
+{% block title %}{{ study.title }} — {% tr "HAZOP Study" %}{% endblock %}
 
 {% block content %}
 <div class="page-heading">
   <div>
-    <p class="eyebrow">IEC 61882 HAZOP STUDIO</p>
+    <p class="eyebrow">AUTONOMOUS IEC 61882 HAZOP STUDY · {{ study.get_study_status_display }}</p>
     <h1>{{ study.title }}</h1>
-    <p class="muted">{{ study.facility_type }} · {{ study.lifecycle_phase }}</p>
+    <p class="muted">{{ study.purpose|default:"Purpose not specified" }}</p>
   </div>
-  <div class="actions-row">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a href="{% url 'hazop:export_pdf' pk=study.id %}" class="primary">Download 21-Section PDF</a>
     <a href="{% url 'hazop:export_excel' pk=study.id %}" class="secondary">Export Excel</a>
-    <a href="{% url 'hazop:export_pdf' pk=study.id %}" class="secondary">Export PDF</a>
-    <a href="{% url 'hazop:index' %}" class="secondary">← Back</a>
   </div>
 </div>
 
 <div class="grid-2">
   <div class="card">
-    <h3>Add Process Node</h3>
-    <form method="post">
-      {% csrf_token %}
-      <input type="hidden" name="form_action" value="add_node">
-      <label class="form-field">Node Description<input type="text" name="node_description" required></label>
-      <label class="form-field">Boundary From<input type="text" name="boundary_from"></label>
-      <label class="form-field">Boundary To<input type="text" name="boundary_to"></label>
-      <label class="form-field">Operating Mode<input type="text" name="operating_mode" value="Normal"></label>
-      <button type="submit" class="secondary">Add Process Node</button>
-    </form>
+    <h3>Executive Summary &amp; Process Nodes ({{ nodes|length }})</h3>
+    <p>{{ study.study_description|default:"Generated HAZOP summary pending." }}</p>
+    <p class="small muted"><strong>Scope:</strong> {{ study.scope_in|default:"—" }}</p>
+    <p class="small muted"><strong>Design Parameters:</strong> {{ study.process_design_parameters|default:"—" }}</p>
+    <ul class="small">
+      {% for n in nodes %}
+        <li><strong>{{ n.node_id }} — {{ n.description }}</strong>: {{ n.design_intent|truncatewords:24 }}</li>
+      {% endfor %}
+    </ul>
   </div>
-
   <div class="card">
-    <h3>Add HAZOP Deviation</h3>
-    <form method="post">
+    <h3>Technical Review &amp; Quality Control</h3>
+    <p><strong>Status:</strong> <span class="badge">{{ study.get_study_status_display }}</span></p>
+    <p class="small">{{ study.qc_validation_report.qc_summary|default:"Independent technical review required prior to formal engineering sign-off." }}</p>
+    {% if study.assumptions_and_limitations %}
+      <ul class="small">
+        {% for item in study.assumptions_and_limitations %}
+          <li>{{ item }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <form method="post" action="{% url 'hazop:review_status' pk=study.id %}" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
       {% csrf_token %}
-      <input type="hidden" name="form_action" value="add_deviation">
-      <label class="form-field">Process Node
-        <select name="node_pk">
-          <option value="">Default Node (N-001)</option>
-          {% for n in nodes %}<option value="{{ n.id }}">{{ n.node_id }} — {{ n.description }}</option>{% endfor %}
-        </select>
-      </label>
-      <div class="form-grid">
-        <label class="form-field">Parameter<input type="text" name="parameter" required placeholder="Flow / Pressure / Temp"></label>
-        <label class="form-field">Guideword<input type="text" name="guideword" required placeholder="More / Less / No"></label>
-      </div>
-      <label class="form-field">Design Intent<input type="text" name="design_intent" required></label>
-      <label class="form-field">Causes (one per line)<textarea name="causes" rows="2"></textarea></label>
-      <label class="form-field">Unmitigated Consequences<textarea name="consequences_unmitigated" rows="2"></textarea></label>
-      <label class="form-field">Existing Safeguards (one per line)<textarea name="existing_safeguards" rows="2"></textarea></label>
-      <label class="form-field">Recommendations (one per line)<textarea name="recommendations" rows="2"></textarea></label>
-      <label class="form-field">Action Party<input type="text" name="action_party"></label>
-      <button type="submit" class="primary">Add Deviation</button>
+      <button type="submit" name="new_study_status" value="UNDER_REVIEW" class="secondary">Mark Under Review</button>
+      {% if request.user.is_hse_manager %}
+        <button type="submit" name="new_study_status" value="APPROVED" class="primary">Approve Study</button>
+      {% endif %}
+      <button type="submit" name="new_study_status" value="REQUIRES_REVISION" class="secondary">Requires Revision</button>
     </form>
   </div>
 </div>
 
 <div class="card">
-  <h3>HAZOP Worksheet ({{ deviations|length }})</h3>
+  <div class="page-heading" style="margin-bottom:10px;">
+    <h3>HAZOP Deviation Register ({{ deviations|length }} Deviations)</h3>
+    <form method="get" style="display:flex;gap:8px;">
+      <input type="text" name="q" value="{{ q }}" placeholder="Filter Node, Deviation, Parameter, Owner..." style="width:260px;">
+      <button type="submit" class="secondary">Filter</button>
+    </form>
+  </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Dev ID</th><th>Node</th><th>Deviation</th><th>Design Intent</th><th>Initial</th><th>Residual</th><th>Action Party</th></tr></thead>
+      <thead>
+        <tr>
+          <th>Node</th>
+          <th>Dev ID</th>
+          <th>Parameter / Guideword / Deviation</th>
+          <th>Design Intent</th>
+          <th>Causes</th>
+          <th>Consequences</th>
+          <th>Existing Safeguards</th>
+          <th>Initial Risk</th>
+          <th>Recommendations</th>
+          <th>Residual Risk</th>
+          <th>P&amp;ID Ref</th>
+          <th>Action Party</th>
+        </tr>
+      </thead>
       <tbody>
         {% for d in deviations %}
         <tr>
-          <td><code>{{ d.deviation_id }}</code></td>
-          <td>{{ d.node_id_label }}</td>
-          <td><strong>{{ d.deviation }}</strong></td>
+          <td><strong>{{ d.node_id_label }}</strong></td>
+          <td>{{ d.deviation_id }}</td>
+          <td><strong>{{ d.deviation }}</strong><br><span class="small muted">{{ d.guideword }} · {{ d.parameter }}</span></td>
           <td>{{ d.design_intent }}</td>
-          <td>{{ d.initial_risk.level }}</td>
-          <td>{{ d.residual_risk.level }}</td>
+          <td><ul style="margin:0;padding-left:16px;">{% for c in d.causes %}<li>{{ c }}</li>{% endfor %}</ul></td>
+          <td>{{ d.consequences_unmitigated }}</td>
+          <td><ul style="margin:0;padding-left:16px;">{% for s in d.existing_safeguards %}<li>{{ s }}</li>{% endfor %}</ul></td>
+          <td>{{ d.initial_risk.level|default:"UNSCORED" }}</td>
+          <td><ul style="margin:0;padding-left:16px;">{% for r in d.recommendations %}<li>{{ r }}</li>{% endfor %}</ul></td>
+          <td>{{ d.residual_risk.level|default:"UNSCORED" }}</td>
+          <td>{{ d.supporting_pid_ref|default:"—" }} {% if d.page_number %}p.{{ d.page_number }}{% endif %}</td>
           <td>{{ d.action_party }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="muted">No deviations added yet.</td></tr>
+        <tr><td colspan="12" class="muted">No HAZOP deviations match the current filter.</td></tr>
         {% endfor %}
       </tbody>
     </table>

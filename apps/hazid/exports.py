@@ -74,33 +74,52 @@ def export_hazid_excel_bytes(study: HazidStudy) -> bytes:
 
 
 def export_hazid_pdf_bytes(study: HazidStudy) -> bytes:
-    buf = BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=landscape(A4))
-    styles = getSampleStyleSheet()
-    elements = [
-        Paragraph(f"ORASCOM HAZID Study: {study.title}", styles["Title"]),
-        Paragraph(f"Purpose: {study.purpose or 'N/A'} | Scope: {study.scope or 'N/A'}", styles["Normal"]),
-        Spacer(1, 12),
+    from apps.ai_analysis.study_report_pdf import build_21_section_study_pdf
+
+    hazards = list(study.hazards.all())
+    rows_meta = [
+        {
+            "ref": h.h_no,
+            "initial_band": h.initial_risk_level or h.initial_ranking,
+            "current_band": h.current_risk_level or h.current_ranking,
+            "residual_band": h.residual_risk_level or h.residual_ranking,
+            "recommendations": "; ".join(h.recommendations or []),
+            "action_party": h.action_party or "—",
+        }
+        for h in hazards
     ]
-    rows = [["H-No", "Guideword", "Hazard Description", "Top Event", "MAH", "Initial", "Residual", "Action Party"]]
-    for h in study.hazards.all():
-        rows.append([
+    register_matrix = [
+        [
             h.h_no,
-            h.guideword[:20],
-            h.hazard_description[:90],
-            h.top_event[:45],
-            h.mah,
-            h.initial_ranking,
-            h.residual_ranking,
-            h.action_party[:25],
-        ])
-    tbl = Table(rows, repeatRows=1)
-    tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#204d42")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-        ("FONTSIZE", (0, 0), (-1, -1), 8),
-    ]))
-    elements.append(tbl)
-    doc.build(elements)
-    return buf.getvalue()
+            h.guideword,
+            h.hazard_description,
+            h.possible_causes,
+            h.top_event,
+            h.consequences,
+            h.existing_controls,
+            h.initial_risk_level or h.initial_ranking,
+            "\n".join(h.recommendations or []),
+            h.isd_opportunities or "—",
+            h.residual_risk_level or h.residual_ranking,
+            h.action_party or "—",
+        ]
+        for h in hazards
+    ]
+    mah_rows = [
+        f"{h.h_no} ({h.top_event}): {h.worst_credible_consequence or h.consequences}"
+        for h in hazards
+        if h.mah == "Yes"
+    ]
+    return build_21_section_study_pdf(
+        study_type="HAZID",
+        study=study,
+        rows=rows_meta,
+        register_headers=[
+            "H-No", "Guideword", "Hazard / Issue", "Causes", "Top Event",
+            "Consequences", "Existing Controls", "Initial Risk",
+            "Recommendations", "ISD", "Residual Risk", "Action Party",
+        ],
+        register_matrix=register_matrix,
+        col_widths=[36, 52, 85, 70, 62, 72, 72, 52, 92, 55, 52, 62],
+        mah_rows=mah_rows,
+    )

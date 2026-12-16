@@ -7,7 +7,7 @@ import uuid
 from django.conf import settings
 from django.db import models
 
-from apps.risk_assessment.models import StudyQuerySet
+from apps.risk_assessment.models import StudyQuerySet, StudyWorkflowStatus
 
 
 class HazidStudy(models.Model):
@@ -25,6 +25,25 @@ class HazidStudy(models.Model):
     material_hazard_data = models.TextField(blank=True, default="")
     key_instrument_list = models.TextField(blank=True, default="")
     organizational_context = models.TextField(blank=True, default="")
+    study_status = models.CharField(
+        max_length=36,
+        choices=StudyWorkflowStatus.choices,
+        default=StudyWorkflowStatus.GENERATED_REVIEW_REQUIRED,
+    )
+    ai_model_id = models.CharField(max_length=100, blank=True, default="")
+    methodology_version = models.CharField(max_length=64, blank=True, default="ORASCOM-AI-STUDY-v2")
+    assumptions_and_limitations = models.JSONField(default=list, blank=True)
+    source_documents_meta = models.JSONField(default=list, blank=True)
+    qc_validation_report = models.JSONField(default=dict, blank=True)
+    generation_progress_key = models.CharField(max_length=100, blank=True, default="")
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -67,6 +86,16 @@ class HazidHazard(models.Model):
     residual_ranking = models.CharField(max_length=40, default="NOT_CONFIGURED")
     action_party = models.CharField(max_length=150, blank=True, default="")
     target_date = models.CharField(max_length=64, default="PENDING_MATRIX_SLA")
+    hazard_category = models.CharField(max_length=120, blank=True, default="")
+    barrier_type = models.CharField(max_length=120, blank=True, default="")
+    worst_credible_consequence = models.TextField(blank=True, default="")
+    initial_risk_level = models.CharField(max_length=64, blank=True, default="")
+    current_risk_level = models.CharField(max_length=64, blank=True, default="")
+    residual_risk_level = models.CharField(max_length=64, blank=True, default="")
+    isd_opportunities = models.TextField(blank=True, default="")
+    remarks_evidence = models.TextField(blank=True, default="")
+    evidence_classification = models.CharField(max_length=64, blank=True, default="AI_ENGINEERING_INFERENCE")
+    review_status = models.CharField(max_length=32, blank=True, default="PENDING_REVIEW")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

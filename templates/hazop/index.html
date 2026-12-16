@@ -1,46 +1,70 @@
 {% extends "base.html" %}
-{% load hse_i18n %}
+{% load hse_i18n static %}
 {% block title %}{% tr "HAZOP Study" %} (IEC 61882) — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
 
 {% block content %}
 <div class="page-heading">
   <div>
-    <p class="eyebrow">PRESERVED TECHNICAL MODULE · IEC 61882 · {{ active_project.name }}</p>
+    <p class="eyebrow">AUTONOMOUS AI ENGINEERING MODULE · IEC 61882 · {{ active_project.name }}</p>
     <h1>{% tr "HAZOP Study" %}</h1>
-    <p class="muted">Process node &amp; parameter/guideword deviation studio with Orascom Excel and PDF exports.</p>
+    <p class="muted">Automated node boundary division, design intent extraction, parameter × guideword deviation analysis, and 21-section engineering PDF generation.</p>
   </div>
 </div>
 <div class="grid-2">
   <div class="card">
-    <h3>Create HAZOP Study</h3>
-    <form method="post">
+    <h3>{% tr "Generate Complete HAZOP Study" %}</h3>
+    <form method="post" enctype="multipart/form-data" data-analysis-form>
       {% csrf_token %}
-      <label class="form-field">Study Title<input type="text" name="title" required></label>
-      <label class="form-field">Facility Type<input type="text" name="facility_type"></label>
-      <label class="form-field">Lifecycle Phase<input type="text" name="lifecycle_phase"></label>
-      <label class="form-field">Purpose &amp; Scope<textarea name="purpose" rows="2"></textarea></label>
-      <button type="submit" class="primary">Create HAZOP Study</button>
+      <label class="form-field">Study Title *<input type="text" name="title" required minlength="3" placeholder="e.g. Pumping Station Header & Discharge Line HAZOP"></label>
+      <label class="form-field">Purpose *<textarea name="purpose" rows="2" required placeholder="Identify process deviations from design intent and operability hazards"></textarea></label>
+      <label class="form-field">Scope *<textarea name="scope" rows="2" required placeholder="P&amp;ID boundaries, nodes in-scope, and exclusions"></textarea></label>
+      <label class="form-field">Process Design Parameters *<textarea name="process_design_parameters" rows="3" required placeholder="Design/operating P, T, flow, fluid composition, control valves, PSVs"></textarea></label>
+      <div class="grid-2">
+        <label class="form-field">Risk Matrix Template
+          <select name="matrix_choice">
+            <option value="5x5">ORASCOM HSE-P-04 (5×5)</option>
+            <option value="6x6">Corporate Reference Matrix (6×6)</option>
+          </select>
+        </label>
+        <label class="form-field">Document Category
+          <select name="doc_category">
+            {% for val, lbl in doc_categories %}
+              <option value="{{ val }}">{{ lbl }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <label class="form-field">Supporting Documents (P&amp;ID, PFD, Control Narratives — Optional)
+        <input type="file" name="supporting_documents" multiple accept=".pdf,.docx,.txt,.csv,.png,.jpg,.jpeg">
+      </label>
+      <button type="submit" class="primary">{% tr "Generate Complete Study" %}</button>
     </form>
+    {% include "observations/partials/analysis_loader.html" %}
   </div>
   <div class="card">
     <h3>Saved HAZOP Studies</h3>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>{% tr "Title" %}</th><th>Nodes</th><th>Deviations</th><th>{% tr "Open" %}</th></tr></thead>
+        <thead><tr><th>{% tr "Title" %}</th><th>Status</th><th>Nodes</th><th>Deviations</th><th>{% tr "Open" %}</th></tr></thead>
         <tbody>
           {% for s in studies %}
           <tr>
             <td><strong>{{ s.title }}</strong></td>
+            <td><span class="badge">{{ s.get_study_status_display }}</span></td>
             <td>{{ s.nodes.count }}</td>
             <td>{{ s.deviations.count }}</td>
             <td><a href="{% url 'hazop:detail' pk=s.id %}" class="secondary" style="padding:5px 12px;font-size:12px;">{% tr "Open" %}</a></td>
           </tr>
           {% empty %}
-          <tr><td colspan="4" class="muted">No HAZOP studies yet.</td></tr>
+          <tr><td colspan="5" class="muted">No HAZOP studies yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{% static 'js/analysis-loader.js' %}" defer></script>
 {% endblock %}

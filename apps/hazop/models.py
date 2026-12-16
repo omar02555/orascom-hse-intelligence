@@ -7,7 +7,7 @@ import uuid
 from django.conf import settings
 from django.db import models
 
-from apps.risk_assessment.models import StudyQuerySet
+from apps.risk_assessment.models import StudyQuerySet, StudyWorkflowStatus
 
 
 class HazopStudy(models.Model):
@@ -22,12 +22,32 @@ class HazopStudy(models.Model):
     purpose = models.TextField(blank=True, default="")
     scope_in = models.TextField(blank=True, default="")
     scope_out = models.TextField(blank=True, default="")
+    process_design_parameters = models.TextField(blank=True, default="")
     facility_type = models.CharField(max_length=200, blank=True, default="")
     lifecycle_phase = models.CharField(max_length=200, blank=True, default="")
     operating_parameters = models.JSONField(default=dict, blank=True)
     pnid_information = models.TextField(blank=True, default="")
     pnid_equipment = models.TextField(blank=True, default="")
     pnid_control_loops = models.TextField(blank=True, default="")
+    study_status = models.CharField(
+        max_length=36,
+        choices=StudyWorkflowStatus.choices,
+        default=StudyWorkflowStatus.GENERATED_REVIEW_REQUIRED,
+    )
+    ai_model_id = models.CharField(max_length=100, blank=True, default="")
+    methodology_version = models.CharField(max_length=64, blank=True, default="ORASCOM-AI-STUDY-v2")
+    assumptions_and_limitations = models.JSONField(default=list, blank=True)
+    source_documents_meta = models.JSONField(default=list, blank=True)
+    qc_validation_report = models.JSONField(default=dict, blank=True)
+    generation_progress_key = models.CharField(max_length=100, blank=True, default="")
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -49,6 +69,11 @@ class HazopNode(models.Model):
     boundary_from = models.CharField(max_length=200, blank=True, default="")
     boundary_to = models.CharField(max_length=200, blank=True, default="")
     operating_mode = models.CharField(max_length=100, default="Normal")
+    design_intent = models.TextField(blank=True, default="")
+    expected_operating_conditions = models.TextField(blank=True, default="")
+    drawing_number = models.CharField(max_length=120, blank=True, default="")
+    drawing_revision = models.CharField(max_length=64, blank=True, default="")
+    page_number = models.CharField(max_length=32, blank=True, default="")
 
     class Meta:
         ordering = ["node_id"]
@@ -90,6 +115,12 @@ class HazopDeviation(models.Model):
     action_party = models.CharField(max_length=150, blank=True, default="")
     remarks = models.TextField(blank=True, default="")
     target_date = models.CharField(max_length=64, default="PENDING_MATRIX_SLA")
+    additional_safeguards = models.JSONField(default=list, blank=True)
+    supporting_pid_ref = models.CharField(max_length=150, blank=True, default="")
+    page_number = models.CharField(max_length=32, blank=True, default="")
+    evidence_assumptions = models.TextField(blank=True, default="")
+    evidence_classification = models.CharField(max_length=64, blank=True, default="AI_ENGINEERING_INFERENCE")
+    review_status = models.CharField(max_length=32, blank=True, default="PENDING_REVIEW")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
