@@ -45,7 +45,19 @@ from .services import (
 
 @require_GET
 def health_check(request):
-    return JsonResponse({"status": "ok", "platform": "ORASCOM HSE Intelligence"})
+    from django.db import connection
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        return JsonResponse(
+            {"status": "ok", "platform": "ORASCOM HSE Intelligence", "database": "ok"}
+        )
+    except Exception:
+        return JsonResponse(
+            {"status": "degraded", "platform": "ORASCOM HSE Intelligence", "database": "unavailable"},
+            status=503,
+        )
 
 
 def set_language_view(request):
