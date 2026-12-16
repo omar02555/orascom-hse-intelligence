@@ -46,6 +46,7 @@ def role_navigation_context(request):
             {"label": "Manage Engineers", "url_name": "manager:engineer_list", "prefix": "/manager/engineers/"},
             {"label": "Engineer Performance", "url_name": "performance:manager_index", "prefix": "/performance/"},
             {"label": "All Activities", "url_name": "activity_history:manager_all", "prefix": "/history/all/"},
+            {"label": "Quick Photo Scan", "url_name": "observations:quick_scan", "prefix": "/observations/quick-scan/"},
             {"label": "AI Safety Analysis", "url_name": "observations:workspace", "prefix": "/observations/"},
             {"label": "Near Miss Reports", "url_name": "near_miss:index", "prefix": "/near-miss/"},
             {"label": "Standards & Procedures", "url_name": "company_procedures:library", "prefix": "/procedures/"},
@@ -59,6 +60,7 @@ def role_navigation_context(request):
         raw_nav = [
             {"label": "My Dashboard", "url_name": "engineer:dashboard", "prefix": "/engineer/dashboard/"},
             {"label": "Station P&ID & Layouts", "url_name": "station_diagrams:hub", "prefix": "/station-pid/"},
+            {"label": "Quick Photo Scan", "url_name": "observations:quick_scan", "prefix": "/observations/quick-scan/"},
             {"label": "New Photo Analysis", "url_name": "observations:workspace", "prefix": "/observations/"},
             {"label": "Report Near Miss", "url_name": "near_miss:index", "prefix": "/near-miss/"},
             {"label": "Before / After Analysis", "url_name": "observations:before_after", "prefix": "/observations/before-after/"},

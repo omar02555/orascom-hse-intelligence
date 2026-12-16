@@ -388,6 +388,11 @@ AR_TRANSLATIONS: dict[str, str] = {
     "Observation Type": "نوع الملاحظة",
     "Save Manual Observation": "حفظ الملاحظة اليدوية",
     "Retry Analysis": "إعادة محاولة التحليل",
+    "Quick Photo Scan": "فحص سريع بالصورة (AI)",
+    "INSTANT SITE PHOTO SCAN": "فحص فوري لموقع العمل بالصورة",
+    "Upload a site photo and select its location — ORASCOM HSE Intelligence will automatically inspect all hazards, potential risks, and PPE compliance.": "ارفع صورة من الموقع وحدد مكانها فقط — وستقوم منظومة أوراسكوم بفحص جميع الأخطاء والمخاطر المحتملة ومهمات الوقاية تلقائياً.",
+    "Photo Location (select sector above or type location)": "مكان التقاط الصورة (اختر القطاع بالأعلى أو اكتب المكان)",
+    "Scan Photo for Hazards & PPE →": "فحص الصورة واستخراج المخاطر ومهمات الوقاية ←",
 }
 
 

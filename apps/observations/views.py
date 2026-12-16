@@ -51,6 +51,7 @@ from .forms import (
     BeforeAfterUploadForm,
     ManagerReviewForm,
     PhotoSafetyAnalysisForm,
+    QuickPhotoScanForm,
     RecordCorrectiveActionForm,
 )
 from .models import (
@@ -252,6 +253,99 @@ def workspace_view(request):
                 initial={"work_location_text": initial_loc} if initial_loc else None
             ),
             "recent_activities": Activity.objects.for_user(request.user)[:8],
+        },
+    )
+
+
+@login_required
+def quick_photo_scan_view(request):
+    """Dedicated single-purpose page: upload a photo + location only for full AI & PPE inspection."""
+    if request.method == "POST":
+        form = QuickPhotoScanForm(request.POST, request.FILES)
+        if form.is_valid():
+            photo_cf = form.cleaned_data["photo"]
+            meta = photo_cf._normalized_meta
+            location = form.cleaned_data["work_location_text"].strip()
+            with transaction.atomic():
+                activity = Activity.objects.create(
+                    engineer=request.user,
+                    activity_type=Activity.ActivityType.PHOTO_ANALYSIS,
+                    analysis_type=Activity.AnalysisType.CONSTRUCTION_SITE_PHOTO,
+                    status=Activity.Status.UPLOADED,
+                    title=f"Site Safety Scan — {location}"[:200],
+                    description="Comprehensive site safety, PPE, fault, and emerging-hazard inspection.",
+                    work_location_text=location,
+                    is_near_miss=False,
+                )
+                ActivityMedia.objects.create(
+                    activity=activity,
+                    media_role=ActivityMedia.MediaRole.PRIMARY,
+                    file=photo_cf,
+                    sha256=meta.sha256,
+                    width=meta.width,
+                    height=meta.height,
+                    original_format=meta.original_format,
+                )
+                if request.user.is_hse_engineer:
+                    EngineerProfile.objects.filter(user=request.user).update(
+                        total_recorded_activities=F("total_recorded_activities") + 1
+                    )
+                log_audit_event(
+                    action="QUICK_PHOTO_SCAN_SUBMITTED",
+                    actor=request.user,
+                    target_type="activity",
+                    target_id=str(activity.id),
+                    request=request,
+                    metadata={"location": location, "sha256": meta.sha256},
+                )
+
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                _launch_background_analysis(str(activity.id), yolo_conf_threshold=0.25)
+                return JsonResponse(
+                    {
+                        "ok": True,
+                        "activity_id": str(activity.id),
+                        "progress_url": reverse("observations:analysis_progress", args=[activity.id]),
+                        "redirect_url": reverse("observations:detail", args=[activity.id]),
+                    },
+                    status=202,
+                )
+
+            dispatch_safety_analysis_safely(
+                request,
+                activity,
+                success_message="Photograph scanned securely and comprehensive safety analysis completed.",
+                yolo_conf_threshold=0.25,
+            )
+            return redirect("observations:detail", pk=activity.id)
+
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            err_parts = [
+                f"{field}: {', '.join(str(e) for e in errs)}"
+                for field, errs in form.errors.items()
+            ]
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "error": " | ".join(err_parts) or "Please upload a valid photo and specify the location.",
+                },
+                status=400,
+            )
+        return render(
+            request,
+            "observations/quick_scan.html",
+            {"form": form},
+            status=400,
+        )
+
+    initial_loc = (request.GET.get("location") or "").strip()
+    return render(
+        request,
+        "observations/quick_scan.html",
+        {
+            "form": QuickPhotoScanForm(
+                initial={"work_location_text": initial_loc} if initial_loc else None
+            ),
         },
     )
 

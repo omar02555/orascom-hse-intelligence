@@ -65,6 +65,30 @@ class PhotoSafetyAnalysisForm(forms.Form):
         return _normalize_uploaded_image(self.cleaned_data.get("photo"), label="site_photo")
 
 
+class QuickPhotoScanForm(forms.Form):
+    photo = forms.FileField(
+        label="Site Photograph (JPEG, PNG, WebP, or HEIC — max 8 MB)",
+        widget=forms.FileInput(
+            attrs={
+                "accept": "image/jpeg,image/png,image/webp,image/heic,image/heif",
+                "capture": "environment",
+                "data-preview-target": "capture-preview",
+            }
+        ),
+    )
+    work_location_text = forms.CharField(
+        max_length=200,
+        min_length=2,
+        label="Photo Location (select sector above or type location)",
+        widget=forms.TextInput(
+            attrs={"placeholder": "e.g., Ground Floor North / Turbine Hall / Mezzanine..."}
+        ),
+    )
+
+    def clean_photo(self):
+        return _normalize_uploaded_image(self.cleaned_data.get("photo"), label="quick_scan_photo")
+
+
 class RecordCorrectiveActionForm(forms.Form):
     solution_id = forms.UUIDField(required=False, widget=forms.HiddenInput)
     action_taken = forms.CharField(

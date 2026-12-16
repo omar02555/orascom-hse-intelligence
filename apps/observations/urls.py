@@ -13,6 +13,7 @@ from .views import (
     official_observation_report_pdf_view,
     official_observation_report_view,
     private_media_proxy_view,
+    quick_photo_scan_view,
     record_corrective_action_view,
     retry_ai_analysis_view,
     verify_detection_view,
@@ -23,6 +24,7 @@ app_name = "observations"
 
 urlpatterns = [
     path("", workspace_view, name="workspace"),
+    path("quick-scan/", quick_photo_scan_view, name="quick_scan"),
     path("before-after/", before_after_view, name="before_after"),
     path("media/<uuid:media_id>/", private_media_proxy_view, name="private_media"),
     path("<uuid:pk>/", activity_detail_view, name="detail"),
