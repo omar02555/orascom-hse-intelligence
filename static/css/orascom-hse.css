@@ -1417,3 +1417,171 @@ footer {
 .verdict-DETECTED_OBJECT { background: #0071e3; }
 .verdict-VERIFIED_SAFE { background: #16a34a; }
 .verdict-REJECTED { background: #64748b; }
+
+/*
+ * From Uiverse.io by pradip_1434 - https://uiverse.io/pradip_1434/hot-eel-7
+ * MIT License, Copyright (c) dexter-st, pradip_1434 (Pradip)
+ */
+.hse-loader-slot {
+  margin-top: 12px;
+  min-height: 0;
+}
+
+.hse-loader-shell {
+  background: #0f172a;
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 16px 18px;
+  border: 1px solid rgba(41, 151, 255, 0.28);
+  box-shadow: 0 10px 26px rgba(1, 61, 125, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.hse-loader-shell[hidden],
+.hse-loader-error[hidden] {
+  display: none;
+}
+
+.hse-loader-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  color: white;
+  user-select: none;
+  gap: 10px;
+}
+
+.hse-loader {
+  width: 20px;
+  height: 20px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background-color: transparent;
+  animation: hse-loader-rotate 1.5s linear infinite;
+  z-index: 0;
+  flex-shrink: 0;
+}
+
+@keyframes hse-loader-rotate {
+  0% {
+    transform: rotate(90deg);
+    box-shadow:
+      0 1px 1px 0 #fff inset,
+      0 3px 5px 0 #ff5f9f inset,
+      0 4px 4px 0 #0693ff inset;
+  }
+  50% {
+    transform: rotate(270deg);
+    background: #7c0911;
+    box-shadow:
+      0 1px 1px 0 #fff inset,
+      0 3px 5px 0 #d60a47 inset,
+      0 4px 4px 0 #fbef19 inset;
+  }
+  100% {
+    transform: rotate(450deg);
+    box-shadow:
+      0 1px 1px 0 #fff inset,
+      0 3px 5px 0 #ff5f9f inset,
+      0 4px 4px 0 #28a9ff inset;
+  }
+}
+
+.hse-letter-wrapper {
+  display: flex;
+  gap: 1px;
+  direction: ltr;
+}
+
+.hse-loader-letter {
+  display: inline-block;
+  opacity: 0.4;
+  transform: translateY(0);
+  animation: hse-loader-letter-anim 2s infinite;
+  z-index: 1;
+  border-radius: 50ch;
+  border: none;
+  font-weight: 600;
+}
+
+.hse-loader-letter:nth-child(1) { animation-delay: 0s; }
+.hse-loader-letter:nth-child(2) { animation-delay: 0.1s; }
+.hse-loader-letter:nth-child(3) { animation-delay: 0.2s; }
+.hse-loader-letter:nth-child(4) { animation-delay: 0.3s; }
+.hse-loader-letter:nth-child(5) { animation-delay: 0.4s; }
+.hse-loader-letter:nth-child(6) { animation-delay: 0.5s; }
+.hse-loader-letter:nth-child(7) { animation-delay: 0.6s; }
+.hse-loader-letter:nth-child(8) { animation-delay: 0.7s; }
+.hse-loader-letter:nth-child(9) { animation-delay: 0.8s; }
+
+@keyframes hse-loader-letter-anim {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: translateY(0);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  40% {
+    opacity: 0.7;
+    transform: translateY(0);
+  }
+}
+
+.hse-loader-percent {
+  font-size: 13px;
+  font-weight: 700;
+  color: #93c5fd;
+  font-variant-numeric: tabular-nums;
+}
+
+.hse-progress-track {
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  overflow: hidden;
+  position: relative;
+}
+
+.hse-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #0693ff, #ff5f9f, #fbef19);
+  border-radius: 999px;
+  transition: width 0.28s ease;
+}
+
+.hse-progress-fill.is-indeterminate {
+  position: relative;
+  animation: hse-indeterminate-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes hse-indeterminate-pulse {
+  0% { filter: brightness(0.9); opacity: 0.78; }
+  50% { filter: brightness(1.25); opacity: 1; }
+  100% { filter: brightness(0.9); opacity: 0.78; }
+}
+
+.hse-loader-stage {
+  margin: 0;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.82);
+  text-align: center;
+}
+
+.hse-loader-error {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  font-size: 13px;
+}

@@ -489,7 +489,9 @@ def analyze_site_photograph(
             ],
         }
         prompt = (
-            f"Analyze this construction site photograph.\n"
+            f"Perform a comprehensive, multi-zone safety inspection of this construction site photograph.\n"
+            f"Inspect foreground, midground, background, overhead work, ground/footing, electrical/mechanical interfaces, "
+            f"PPE, access/egress, and potential knock-on hazards ('what could go wrong next' based on visible cues).\n"
             f"- Analysis Type: {analysis_type}\n"
             f"- Title: {title}\n"
             f"- Near Miss Flag: {'Yes' if is_near_miss else 'No'}\n"

@@ -387,6 +387,7 @@ AR_TRANSLATIONS: dict[str, str] = {
     "Observation Title": "عنوان الملاحظة",
     "Observation Type": "نوع الملاحظة",
     "Save Manual Observation": "حفظ الملاحظة اليدوية",
+    "Retry Analysis": "إعادة محاولة التحليل",
 }
 
 

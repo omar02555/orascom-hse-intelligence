@@ -1,0 +1,34 @@
+{% load hse_i18n %}
+<!--
+From Uiverse.io by pradip_1434 - https://uiverse.io/pradip_1434/hot-eel-7
+MIT License, Copyright (c) dexter-st, pradip_1434 (Pradip)
+-->
+<div id="hse-analysis-loader-slot" class="hse-loader-slot">
+  <div id="hse-analysis-loader-box" class="hse-loader-shell" hidden aria-live="polite">
+    <div class="hse-loader-wrapper">
+      <div class="hse-loader" aria-hidden="true"></div>
+      <div class="hse-letter-wrapper" aria-label="Analyzing">
+        <span class="hse-loader-letter">A</span>
+        <span class="hse-loader-letter">n</span>
+        <span class="hse-loader-letter">a</span>
+        <span class="hse-loader-letter">l</span>
+        <span class="hse-loader-letter">y</span>
+        <span class="hse-loader-letter">z</span>
+        <span class="hse-loader-letter">i</span>
+        <span class="hse-loader-letter">n</span>
+        <span class="hse-loader-letter">g</span>
+      </div>
+      <span id="hse-analysis-percent-text" class="hse-loader-percent">Analyzing...</span>
+    </div>
+
+    <div class="hse-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="hse-progress-fill" class="hse-progress-fill is-indeterminate"></div>
+    </div>
+    <p id="hse-analysis-stage-text" class="hse-loader-stage"></p>
+  </div>
+
+  <div id="hse-analysis-error-box" class="hse-loader-error" hidden role="alert">
+    <p id="hse-analysis-error-msg" style="margin:0 0 8px;font-weight:600;"></p>
+    <button type="button" id="hse-analysis-retry-btn" class="secondary">{% tr "Retry Analysis" %}</button>
+  </div>
+</div>

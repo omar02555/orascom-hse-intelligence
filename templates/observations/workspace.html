@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load hse_i18n %}
+{% load hse_i18n static %}
 {% block title %}{% tr "AI Safety Analysis" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
 
 {% block content %}
@@ -29,7 +29,7 @@
       {% endfor %}
     </div>
 
-    <form method="post" enctype="multipart/form-data">
+    <form method="post" enctype="multipart/form-data" data-analysis-form>
       {% csrf_token %}
       {% for field in form %}
         <label class="form-field">
@@ -41,6 +41,7 @@
       <img id="capture-preview" class="avatar-large" style="width:100%;height:auto;max-height:240px;border-radius:10px;margin-bottom:14px;" hidden alt="Photo preview">
       <button type="submit" class="primary" style="width:100%;">{% tr "Analyze Photograph →" %}</button>
     </form>
+    {% include "observations/partials/analysis_loader.html" %}
   </div>
 
   <div class="card">
@@ -69,4 +70,8 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/analysis-loader.js' %}" defer></script>
 {% endblock %}

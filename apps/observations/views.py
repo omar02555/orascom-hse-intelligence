@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import logging
+import threading
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.db import connections, transaction
 from django.db.models import F
 from django.http import FileResponse, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -31,6 +33,7 @@ from apps.ai_analysis.models import (
     DetectionHumanVerification,
     YOLODetectedObject,
 )
+from apps.ai_analysis.progress import get_analysis_progress, set_analysis_progress
 from apps.ai_analysis.serializers import (
     build_engineer_activity_payload,
     build_manager_activity_payload,
@@ -74,6 +77,39 @@ def _has_upstream_fallback(analysis) -> bool:
     if analysis is None:
         return True
     return any("Upstream notice" in lim for lim in (analysis.limitations or []))
+
+
+def _launch_background_analysis(
+    activity_id: str,
+    yolo_conf_threshold: float | None = None,
+) -> None:
+    """Dispatch analysis asynchronously so the UI can poll real server-side progress."""
+    set_analysis_progress(
+        activity_id,
+        percent=10,
+        stage_label="Queued for safety & object analysis",
+        stage_label_ar="تم استلام الصورة وجاري بدء التحليل...",
+        state="RUNNING",
+    )
+    if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
+        def _runner():
+            try:
+                run_activity_safety_analysis_task(
+                    activity_id,
+                    yolo_conf_threshold=yolo_conf_threshold,
+                )
+            except Exception:
+                logger.exception("Background safety analysis failed for activity %s", activity_id)
+            finally:
+                connections.close_all()
+
+        t = threading.Thread(target=_runner, daemon=True)
+        t.start()
+    else:
+        run_activity_safety_analysis_task.delay(
+            activity_id,
+            yolo_conf_threshold=yolo_conf_threshold,
+        )
 
 
 def dispatch_safety_analysis_safely(
@@ -167,6 +203,20 @@ def workspace_view(request):
                     request=request,
                     metadata={"activity_type": act_type, "sha256": meta.sha256},
                 )
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                _launch_background_analysis(
+                    str(activity.id),
+                    yolo_conf_threshold=form.cleaned_data.get("yolo_confidence_threshold"),
+                )
+                return JsonResponse(
+                    {
+                        "ok": True,
+                        "activity_id": str(activity.id),
+                        "progress_url": reverse("observations:analysis_progress", args=[activity.id]),
+                        "redirect_url": reverse("observations:detail", args=[activity.id]),
+                    },
+                    status=202,
+                )
             dispatch_safety_analysis_safely(
                 request,
                 activity,
@@ -174,6 +224,18 @@ def workspace_view(request):
                 yolo_conf_threshold=form.cleaned_data.get("yolo_confidence_threshold"),
             )
             return redirect("observations:detail", pk=activity.id)
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            err_parts = [
+                f"{field}: {', '.join(str(e) for e in errs)}"
+                for field, errs in form.errors.items()
+            ]
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "error": " | ".join(err_parts) or "Please check the uploaded photograph and required fields.",
+                },
+                status=400,
+            )
         return render(
             request,
             "observations/workspace.html",
@@ -573,6 +635,18 @@ def retry_ai_analysis_view(request, pk):
     if activity is None:
         return HttpResponseForbidden("Access denied: you cannot retry another engineer's activity.")
 
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        _launch_background_analysis(str(activity.id))
+        return JsonResponse(
+            {
+                "ok": True,
+                "activity_id": str(activity.id),
+                "progress_url": reverse("observations:analysis_progress", args=[activity.id]),
+                "redirect_url": reverse("observations:detail", args=[activity.id]),
+            },
+            status=202,
+        )
+
     try:
         run_activity_safety_analysis_task.delay(str(activity.id))
     except Exception:
@@ -682,6 +756,53 @@ def official_observation_report_pdf_view(request, pk):
     resp = HttpResponse(pdf_bytes, content_type="application/pdf")
     resp["Content-Disposition"] = f'inline; filename="OC-HSE-561-{str(activity.id)[:8]}.pdf"'
     return resp
+
+
+@login_required
+def analysis_progress_json_view(request, pk):
+    """Return real backend progress state for an in-flight or completed image analysis."""
+    activity = _get_accessible_activity_or_403(request, pk)
+    if activity is None:
+        return HttpResponseForbidden("Access denied.")
+
+    lang = get_request_language(request)
+    prog = get_analysis_progress(str(activity.id))
+    if prog is None:
+        if activity.status in (
+            Activity.Status.ANALYSIS_COMPLETED,
+            Activity.Status.NEEDS_CLARIFICATION,
+            Activity.Status.MANAGER_REVIEW_REQUIRED,
+            Activity.Status.ACTION_RECORDED,
+            Activity.Status.VERIFIED,
+            Activity.Status.CLOSED,
+        ):
+            prog = {
+                "activity_id": str(activity.id),
+                "state": "COMPLETED",
+                "percent": 100,
+                "indeterminate_stage": False,
+                "stage_label": "Analysis completed",
+                "stage_label_ar": "اكتمل التحليل بنجاح",
+                "error": "",
+            }
+        else:
+            prog = {
+                "activity_id": str(activity.id),
+                "state": "RUNNING",
+                "percent": None,
+                "indeterminate_stage": True,
+                "stage_label": "Analyzing site photograph...",
+                "stage_label_ar": "جاري تحليل صورة الموقع...",
+                "error": "",
+            }
+
+    return JsonResponse(
+        {
+            **prog,
+            "display_stage": prog["stage_label_ar"] if lang == "ar" else prog["stage_label"],
+            "redirect_url": reverse("observations:detail", args=[activity.id]),
+        }
+    )
 
 
 @login_required

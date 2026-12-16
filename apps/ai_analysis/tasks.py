@@ -22,6 +22,7 @@ from .models import (
     YOLODetectionRun,
 )
 from .procedure_retriever import retrieve_relevant_procedures
+from .progress import set_analysis_progress
 from .schemas import DetectedHazardSchema
 from .standards_retriever import retrieve_relevant_standards
 from .vision_analyzer import analyze_site_photograph
@@ -44,79 +45,135 @@ def run_activity_safety_analysis_task(
     activity_id: str,
     yolo_conf_threshold: float | None = None,
 ) -> str:
-    activity = Activity.objects.select_related("engineer").get(pk=activity_id)
-    activity.status = Activity.Status.PROCESSING
-    activity.save(update_fields=["status", "updated_at"])
-
-    media = (
-        activity.media_items.filter(
-            media_role__in=[
-                ActivityMedia.MediaRole.PRIMARY,
-                ActivityMedia.MediaRole.BEFORE,
-                ActivityMedia.MediaRole.NEAR_MISS_EVIDENCE,
-            ]
-        )
-        .order_by("created_at")
-        .first()
+    set_analysis_progress(
+        activity_id,
+        percent=10,
+        stage_label="Validating uploaded site photograph",
+        stage_label_ar="جاري التحقق من الصورة المرفوعة...",
+        state="RUNNING",
     )
-    if media is None:
-        activity.status = Activity.Status.NEEDS_CLARIFICATION
+    try:
+        activity = Activity.objects.select_related("engineer").get(pk=activity_id)
+        activity.status = Activity.Status.PROCESSING
         activity.save(update_fields=["status", "updated_at"])
-        return "NO_MEDIA"
 
-    with media.file.open("rb") as fh:
-        image_bytes = fh.read()
-
-    # Step 1: Run backend YOLO object detection (never fabricates coordinates)
-    yolo_outcome = run_yolo_detection(
-        image_bytes,
-        conf_threshold=yolo_conf_threshold,
-    )
-
-    # Step 2: Run multimodal vision analysis with YOLO structured detections
-    outcome = analyze_site_photograph(
-        image_bytes=image_bytes,
-        title=activity.title,
-        description=activity.description,
-        analysis_type=activity.analysis_type,
-        work_location_text=activity.work_location_text,
-        is_near_miss=activity.is_near_miss,
-        yolo_outcome=yolo_outcome,
-    )
-    vision_res = outcome.result
-
-    # Retrieval-first grounding against ORASCOM procedures + verified standards
-    query_terms = [activity.title, activity.description, vision_res.summary]
-    primary_cat = None
-    if vision_res.hazards:
-        primary_cat = vision_res.hazards[0].hazard_category
-        query_terms.extend(h.hazard_name for h in vision_res.hazards)
-    combined_query = " ".join(t for t in query_terms if t)
-
-    proc_refs = retrieve_relevant_procedures(
-        combined_query,
-        category=primary_cat,
-        limit=5,
-        allow_pending_fallback=True,
-    )
-    std_refs = retrieve_relevant_standards(
-        combined_query,
-        category=primary_cat,
-        limit=5,
-    )
-
-    first_hazard_schema: DetectedHazardSchema | None = (
-        vision_res.hazards[0] if vision_res.hazards else None
-    )
-    plan_outcome = (
-        generate_corrective_options(
-            hazard=first_hazard_schema,
-            proc_refs=proc_refs,
-            std_refs=std_refs,
+        media = (
+            activity.media_items.filter(
+                media_role__in=[
+                    ActivityMedia.MediaRole.PRIMARY,
+                    ActivityMedia.MediaRole.BEFORE,
+                    ActivityMedia.MediaRole.NEAR_MISS_EVIDENCE,
+                ]
+            )
+            .order_by("created_at")
+            .first()
         )
-        if first_hazard_schema is not None
-        else None
-    )
+        if media is None:
+            activity.status = Activity.Status.NEEDS_CLARIFICATION
+            activity.save(update_fields=["status", "updated_at"])
+            set_analysis_progress(
+                activity_id,
+                percent=None,
+                stage_label="No image media found for analysis",
+                stage_label_ar="لم يتم العثور على صورة للتحليل",
+                state="FAILED",
+                error="No image media attached to this activity.",
+            )
+            return "NO_MEDIA"
+
+        with media.file.open("rb") as fh:
+            image_bytes = fh.read()
+
+        # Step 1: Run backend YOLO object detection (never fabricates coordinates)
+        set_analysis_progress(
+            activity_id,
+            percent=25,
+            stage_label="Detecting objects & PPE with YOLO11n",
+            stage_label_ar="جاري رصد العناصر ومهمات الوقاية (YOLO11n)...",
+            state="RUNNING",
+            indeterminate_stage=True,
+        )
+        yolo_outcome = run_yolo_detection(
+            image_bytes,
+            conf_threshold=yolo_conf_threshold,
+        )
+
+        # Step 2: Run multimodal vision analysis with YOLO structured detections
+        set_analysis_progress(
+            activity_id,
+            percent=45,
+            stage_label="Running comprehensive hazard & risk analysis",
+            stage_label_ar="جاري التحليل الشامل للمخاطر والمشاكل المحتملة...",
+            state="RUNNING",
+            indeterminate_stage=True,
+        )
+        outcome = analyze_site_photograph(
+            image_bytes=image_bytes,
+            title=activity.title,
+            description=activity.description,
+            analysis_type=activity.analysis_type,
+            work_location_text=activity.work_location_text,
+            is_near_miss=activity.is_near_miss,
+            yolo_outcome=yolo_outcome,
+        )
+        vision_res = outcome.result
+
+        # Retrieval-first grounding against ORASCOM procedures + verified standards
+        set_analysis_progress(
+            activity_id,
+            percent=75,
+            stage_label="Matching ORASCOM procedures & international standards",
+            stage_label_ar="جاري مطابقة إجراءات أوراسكوم والمعايير المعتمدة...",
+            state="RUNNING",
+        )
+        query_terms = [activity.title, activity.description, vision_res.summary]
+        primary_cat = None
+        if vision_res.hazards:
+            primary_cat = vision_res.hazards[0].hazard_category
+            query_terms.extend(h.hazard_name for h in vision_res.hazards)
+        combined_query = " ".join(t for t in query_terms if t)
+
+        proc_refs = retrieve_relevant_procedures(
+            combined_query,
+            category=primary_cat,
+            limit=5,
+            allow_pending_fallback=True,
+        )
+        std_refs = retrieve_relevant_standards(
+            combined_query,
+            category=primary_cat,
+            limit=5,
+        )
+
+        set_analysis_progress(
+            activity_id,
+            percent=88,
+            stage_label="Generating corrective actions & visual overlay",
+            stage_label_ar="جاري إعداد الحلول التصحيحية ورسم الصناديق على الصورة...",
+            state="RUNNING",
+        )
+        first_hazard_schema: DetectedHazardSchema | None = (
+            vision_res.hazards[0] if vision_res.hazards else None
+        )
+        plan_outcome = (
+            generate_corrective_options(
+                hazard=first_hazard_schema,
+                proc_refs=proc_refs,
+                std_refs=std_refs,
+            )
+            if first_hazard_schema is not None
+            else None
+        )
+    except Exception as exc:
+        set_analysis_progress(
+            activity_id,
+            percent=None,
+            stage_label="Analysis failed",
+            stage_label_ar="تعذر إتمام التحليل",
+            state="FAILED",
+            error=str(exc),
+        )
+        raise
 
     raw_payload = vision_res.model_dump()
     if plan_outcome is not None:
@@ -322,6 +379,13 @@ def run_activity_safety_analysis_task(
         target_type="activity",
         target_id=str(activity.id),
         metadata=audit_meta,
+    )
+    set_analysis_progress(
+        activity_id,
+        percent=100,
+        stage_label="Analysis completed",
+        stage_label_ar="اكتمل التحليل بنجاح",
+        state="COMPLETED",
     )
     return str(analysis.id)
 

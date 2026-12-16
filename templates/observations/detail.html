@@ -145,7 +145,7 @@
     {% endif %}
     <div class="actions-row" style="margin-top:12px;">
       {% if payload.can_rerun_analysis %}
-        <form method="post" action="{% url 'observations:retry_analysis' pk=activity.id %}" style="margin:0;">
+        <form method="post" action="{% url 'observations:retry_analysis' pk=activity.id %}" style="margin:0;" data-retry-analysis-form>
           {% csrf_token %}
           <button type="submit" class="primary">{% tr "Re-run ORASCOM HSE Intelligence Analysis" %}</button>
         </form>
@@ -155,6 +155,9 @@
         <a href="{% url 'near_miss:export_docx' pk=near_miss_report.id %}" class="secondary">⬇ {% tr "Download Official Word (.docx)" %}</a>
       {% endif %}
     </div>
+    {% if payload.can_rerun_analysis %}
+      {% include "observations/partials/analysis_loader.html" %}
+    {% endif %}
   </div>
 
   <!-- 7. VERIFICATION STATUS SUMMARY -->
@@ -456,4 +459,5 @@
 
 {% block extra_scripts %}
 <script src="{% static 'js/annotated-viewer.js' %}" defer></script>
+<script src="{% static 'js/analysis-loader.js' %}" defer></script>
 {% endblock %}
