@@ -30,26 +30,30 @@ from .models import HazidHazard, HazidStudy
 def hazid_index_view(request):
     studies = HazidStudy.objects.for_user(request.user).prefetch_related("hazards")
     if request.method == "POST":
-        title = request.POST.get("title", "").strip()
+        exec_summary = request.POST.get("executive_summary", "").strip()
+        purpose = request.POST.get("purpose", "").strip()
+        scope = request.POST.get("scope", "").strip()
+        raw_title = request.POST.get("title", "").strip()
+        derived_title = raw_title or (exec_summary.split(".")[0][:120].strip() if exec_summary else purpose[:120].strip())
         is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
-        if len(title) < 3:
+        if len(derived_title) < 3:
             if is_ajax:
-                return JsonResponse({"ok": False, "error": "Study title is required (min 3 characters)."}, status=400)
-            messages.error(request, "Study title is required.")
+                return JsonResponse({"ok": False, "error": "Executive Summary, Purpose, and Scope are required."}, status=400)
+            messages.error(request, "Executive Summary, Purpose, and Scope are required.")
             return redirect("hazid:index")
         study = HazidStudy.objects.create(
             owner=request.user,
-            title=title[:200],
-            executive_summary=request.POST.get("executive_summary", "").strip(),
-            purpose=request.POST.get("purpose", "").strip(),
-            scope=request.POST.get("scope", "").strip(),
+            title=derived_title[:200],
+            executive_summary=exec_summary,
+            purpose=purpose,
+            scope=scope,
             process_design_parameters=request.POST.get("process_design_parameters", "").strip(),
             material_hazard_data=request.POST.get("material_hazard_data", "").strip(),
             key_instrument_list=request.POST.get("key_instrument_list", "").strip(),
             organizational_context=request.POST.get("organizational_context", "").strip(),
         )
         save_supporting_documents(request, study_type="HAZID", study_id=study.id)
-        matrix_choice = request.POST.get("matrix_choice", "5x5").strip()
+        matrix_choice = request.POST.get("matrix_choice", "6x6").strip()
         launch_autonomous_study_thread(study_type="HAZID", study_obj=study, matrix_choice=matrix_choice)
         log_audit_event(
             action="HAZID_STUDY_CREATED",
@@ -109,6 +113,19 @@ def hazid_detail_view(request, pk):
     matrix = get_or_create_default_matrix()
 
     if request.method == "POST":
+        if request.POST.get("form_action") == "edit_row":
+            row_id = request.POST.get("row_id", "").strip()
+            row = get_object_or_404(HazidHazard, pk=row_id, study=study)
+            row.existing_controls = request.POST.get("existing_controls", row.existing_controls).strip()
+            recs_raw = request.POST.get("recommendations", "").strip()
+            if recs_raw:
+                row.recommendations = [r.strip() for r in recs_raw.splitlines() if r.strip()]
+            row.action_party = request.POST.get("action_party", row.action_party).strip()[:150]
+            row.review_status = request.POST.get("review_status", "").strip()[:32] or "REVIEWED"
+            row.save(update_fields=["existing_controls", "recommendations", "action_party", "review_status"])
+            messages.success(request, f"Updated HAZID row {row.h_no}.")
+            return redirect("hazid:detail", pk=study.id)
+
         guideword = request.POST.get("guideword", "").strip()
         desc = request.POST.get("hazard_description", "").strip()
         if not guideword or not desc:

@@ -89,7 +89,21 @@
           <td><ul style="margin:0;padding-left:16px;">{% for r in d.recommendations %}<li>{{ r }}</li>{% endfor %}</ul></td>
           <td>{{ d.residual_risk.level|default:"UNSCORED" }}</td>
           <td>{{ d.supporting_pid_ref|default:"—" }} {% if d.page_number %}p.{{ d.page_number }}{% endif %}</td>
-          <td>{{ d.action_party }}</td>
+          <td>
+            {{ d.action_party }}
+            <details style="margin-top:6px;">
+              <summary class="small" style="cursor:pointer;color:#013d7d;">Edit</summary>
+              <form method="post" style="margin-top:6px;min-width:210px;">
+                {% csrf_token %}
+                <input type="hidden" name="form_action" value="edit_row">
+                <input type="hidden" name="row_id" value="{{ d.id }}">
+                <textarea name="existing_safeguards" rows="2" class="small" placeholder="Existing safeguards">{% for s in d.existing_safeguards %}{{ s }}{% if not forloop.last %}&#10;{% endif %}{% endfor %}</textarea>
+                <textarea name="recommendations" rows="2" class="small" placeholder="Recommendations">{% for r in d.recommendations %}{{ r }}{% if not forloop.last %}&#10;{% endif %}{% endfor %}</textarea>
+                <input type="text" name="action_party" value="{{ d.action_party }}" class="small" placeholder="Action party">
+                <button type="submit" class="secondary" style="padding:3px 8px;font-size:11px;margin-top:4px;">Save</button>
+              </form>
+            </details>
+          </td>
         </tr>
         {% empty %}
         <tr><td colspan="12" class="muted">No HAZOP deviations match the current filter.</td></tr>

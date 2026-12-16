@@ -52,29 +52,18 @@
         <button type="button" class="sector-chip" data-fill-location="{{ sec.location_value }}">{{ sec.label }}</button>
       {% endfor %}
     </div>
-    <form method="post" enctype="multipart/form-data" data-analysis-form>
+    <form method="post" data-analysis-form>
       {% csrf_token %}
-      <label class="form-field">Study Title *<input type="text" name="title" required minlength="3" placeholder="e.g. Shell &amp; Tube Heat Exchanger H-301 Semi-Quantitative Risk Assessment"></label>
-      <label class="form-field">Purpose *<textarea name="purpose" rows="2" required placeholder="Define assessment scope, equipment criticality, and decision objective"></textarea></label>
-      <label class="form-field">Scope *<textarea name="scope" rows="2" required placeholder="System boundaries, operations, maintenance, and exposed personnel"></textarea></label>
-      <label class="form-field">Process Design Parameters *<textarea name="process_design_parameters" rows="3" required placeholder="Design pressure, temperature, fluid service, capacities, and location"></textarea></label>
-      <div class="grid-2">
-        <label class="form-field">Risk Matrix Template
-          <select name="matrix_choice">
-            <option value="5x5">ORASCOM HSE-P-04 (5×5)</option>
-            <option value="6x6">Corporate Reference Matrix (6×6)</option>
-          </select>
-        </label>
-        <label class="form-field">Document Category
-          <select name="doc_category">
-            {% for val, lbl in doc_categories %}
-              <option value="{{ val }}">{{ lbl }}</option>
-            {% endfor %}
-          </select>
-        </label>
-      </div>
-      <label class="form-field">Supporting Documents (P&amp;ID, Datasheets, Procedures — Optional)
-        <input type="file" name="supporting_documents" multiple accept=".pdf,.docx,.txt,.csv,.png,.jpg,.jpeg">
+      <label class="form-field">Description *<textarea name="description" rows="4" required minlength="10" placeholder="Describe the construction or operational activity, equipment, and site conditions..."></textarea></label>
+      <label class="form-field">Activity Type *<input type="text" name="activity_type" required placeholder="e.g. Construction"></label>
+      <label class="form-field">Location *<textarea name="location" rows="3" required placeholder="Work area, P&amp;ID / Plot Plan reference, grid or sector..."></textarea></label>
+      <label class="form-field">Link Repository P&amp;ID / Location Drawing (Optional)
+        <select name="station_diagram_id">
+          <option value="">— Auto-detect from Location or None —</option>
+          {% for d in station_diagrams %}
+            <option value="{{ d.id }}">{{ d.drawing_number }} (Rev {{ d.revision }}, {{ d.floor }}) — {{ d.title_en }}</option>
+          {% endfor %}
+        </select>
       </label>
       <button type="submit" class="primary">{% tr "Generate Complete Study" %}</button>
     </form>

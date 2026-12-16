@@ -128,26 +128,59 @@ def _collect_image_bytes(docs: list[StudySupportingDocument]) -> list[bytes]:
     return images
 
 
-def _retrieve_procedures_and_pid_context(query_text: str) -> str:
-    """Retrieve verified local company procedure excerpts and Ahmed Omar Hashem P&IDs."""
+def _retrieve_procedures_and_pid_context(query_text: str, selected_diagram_id: str | None = None) -> str:
+    """Retrieve verified local company procedure excerpts and Station P&IDs."""
+    from django.db.models import Q
+
     chunks: list[str] = []
-    diagrams = list(StationDiagram.objects.all()[:6])
+    diagrams_qs = StationDiagram.objects.all()
+    if selected_diagram_id:
+        selected = list(diagrams_qs.filter(id=selected_diagram_id))
+        others = list(diagrams_qs.exclude(id=selected_diagram_id)[:4])
+        diagrams = selected + others
+    else:
+        diagrams = list(diagrams_qs[:6])
+
     if diagrams:
-        chunks.append("STATION P&ID DRAWINGS (Ahmed Omar Hashem Pumping Station):")
+        chunks.append("REPOSITORY P&ID & LOCATION DRAWINGS (Use ONLY verified drawing numbers, revisions, pages, and tags below; do NOT invent tags):")
         for d in diagrams:
             tags = ", ".join((d.equipment_tags or [])[:12])
-            chunks.append(f"- {d.drawing_number} (Rev {d.revision}, {d.floor}): {d.title_en}. Tags: {tags}")
-
-    excerpts = list(
-        ProcedureExcerpt.objects.select_related("revision__procedure")
-        .filter(revision__is_current_active=True)[:6]
-    )
-    if excerpts:
-        chunks.append("\nACTIVE ORASCOM PROCEDURES:")
-        for ex in excerpts:
             chunks.append(
-                f"- {ex.revision.procedure.document_number} Rev {ex.revision.revision_code}: {ex.excerpt_text[:350]}"
+                f"- P&ID Drawing: {d.drawing_number} | Rev: {d.revision} | Page: {d.pdf_page_number} | "
+                f"Physical Location/Floor: {d.floor} ({d.location_tag}) | Title: {d.title_en} | Tags: {tags}"
             )
+
+    keywords = [w.strip(",.;:()").lower() for w in query_text.split() if len(w.strip(",.;:()")) >= 4][:8]
+    q_filter = Q()
+    for kw in keywords:
+        q_filter |= (
+            Q(content__icontains=kw)
+            | Q(section_heading__icontains=kw)
+            | Q(revision__procedure__title__icontains=kw)
+        )
+
+    base_qs = ProcedureExcerpt.objects.select_related("revision__procedure").filter(
+        revision__is_current_active=True
+    )
+    excerpts = list((base_qs.filter(q_filter) if q_filter else base_qs)[:8])
+    if not excerpts:
+        excerpts = list(base_qs[:4])
+
+    if excerpts:
+        chunks.append("\nVERIFIED ACTIVE ORASCOM WORKING PROCEDURES:")
+        for ex in excerpts:
+            rev = ex.revision
+            proc = rev.procedure
+            chunks.append(
+                f"- {proc.document_code} | {proc.title} | Rev {rev.revision_label} ({rev.verification_status}) "
+                f"| Page {ex.page_number} | Clause/Section: {ex.clause_number or ex.section_heading or 'N/A'} "
+                f"| Excerpt: {ex.content[:300]}"
+            )
+    else:
+        chunks.append(
+            "\nORASCOM WORKING PROCEDURES STATUS:\n"
+            "No applicable ORASCOM Working Procedure was verified in the available document repository."
+        )
     return "\n".join(chunks)
 
 
@@ -173,6 +206,7 @@ def run_autonomous_study_generation(
     study_obj: HazidStudy | HazopStudy | RiskAssessment,
     progress_key: str,
     matrix_choice: str = "5x5",
+    selected_diagram_id: str | None = None,
     client: GeminiHydrogenClient | None = None,
 ) -> dict[str, Any]:
     """Execute the 12-stage observable AI pipeline and persist validated results atomically."""
@@ -223,7 +257,11 @@ def run_autonomous_study_generation(
 
         # Stage 4 & 5 & 6: Hazard/Node Identification + Scenario Generation + Safeguard Retrieval
         _progress(progress_key, 42, "Stage 4-6/12: Retrieving safeguards & generating technical scenarios", "المرحلة 4-6/12: استرجاع الضوابط وتوليد السيناريوهات الهندسية")
-        procedures_context = _retrieve_procedures_and_pid_context(f"{title} {scope} {design_params}")
+        loc_text = getattr(study_obj, "location", "") or ""
+        procedures_context = _retrieve_procedures_and_pid_context(
+            f"{title} {scope} {design_params} {loc_text}",
+            selected_diagram_id=selected_diagram_id,
+        )
 
         ai_client = client or GeminiHydrogenClient.from_settings()
         system_instruction = (

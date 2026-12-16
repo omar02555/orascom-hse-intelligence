@@ -52,8 +52,14 @@ def hazop_index_view(request):
             pnid_control_loops=request.POST.get("pnid_control_loops", "").strip(),
         )
         save_supporting_documents(request, study_type="HAZOP", study_id=study.id)
-        matrix_choice = request.POST.get("matrix_choice", "5x5").strip()
-        launch_autonomous_study_thread(study_type="HAZOP", study_obj=study, matrix_choice=matrix_choice)
+        matrix_choice = request.POST.get("matrix_choice", "6x6").strip()
+        selected_diagram_id = request.POST.get("station_diagram_id", "").strip() or None
+        launch_autonomous_study_thread(
+            study_type="HAZOP",
+            study_obj=study,
+            matrix_choice=matrix_choice,
+            selected_diagram_id=selected_diagram_id,
+        )
         log_audit_event(
             action="HAZOP_STUDY_CREATED",
             actor=request.user,
@@ -70,12 +76,15 @@ def hazop_index_view(request):
         messages.success(request, f"Autonomous HAZOP study '{study.title}' launched.")
         return redirect("hazop:detail", pk=study.id)
 
+    from apps.station_diagrams.models import StationDiagram
+
     return render(
         request,
         "hazop/index.html",
         {
             "studies": studies[:50],
             "doc_categories": StudySupportingDocument.DocCategory.choices,
+            "station_diagrams": StationDiagram.objects.all(),
         },
     )
 
@@ -113,6 +122,20 @@ def hazop_detail_view(request, pk):
 
     if request.method == "POST":
         action_mode = request.POST.get("form_action", "add_deviation")
+        if action_mode == "edit_row":
+            row_id = request.POST.get("row_id", "").strip()
+            row = get_object_or_404(HazopDeviation, pk=row_id, study=study)
+            sg_raw = request.POST.get("existing_safeguards", "").strip()
+            if sg_raw:
+                row.existing_safeguards = [s.strip() for s in sg_raw.splitlines() if s.strip()]
+            recs_raw = request.POST.get("recommendations", "").strip()
+            if recs_raw:
+                row.recommendations = [r.strip() for r in recs_raw.splitlines() if r.strip()]
+            row.action_party = request.POST.get("action_party", row.action_party).strip()[:150]
+            row.review_status = request.POST.get("review_status", "").strip()[:32] or "REVIEWED"
+            row.save(update_fields=["existing_safeguards", "recommendations", "action_party", "review_status"])
+            messages.success(request, f"Updated HAZOP deviation {row.deviation_id}.")
+            return redirect("hazop:detail", pk=study.id)
         if action_mode == "add_node":
             desc = request.POST.get("node_description", "").strip()
             if not desc:

@@ -88,7 +88,21 @@
             </ul>
           </td>
           <td>L:{{ h.controlled_likelihood|default:"—" }} S:{{ h.controlled_severity|default:"—" }}<br><strong>{{ h.controlled_score|default:"—" }} ({{ h.controlled_band|default:"UNSCORED" }})</strong></td>
-          <td>{{ h.action_party }}</td>
+          <td>
+            {{ h.action_party }}
+            <details style="margin-top:6px;">
+              <summary class="small" style="cursor:pointer;color:#013d7d;">Edit</summary>
+              <form method="post" style="margin-top:6px;min-width:210px;">
+                {% csrf_token %}
+                <input type="hidden" name="form_action" value="edit_row">
+                <input type="hidden" name="row_id" value="{{ h.id }}">
+                <textarea name="existing_controls" rows="2" class="small" placeholder="Existing controls">{{ h.existing_controls }}</textarea>
+                <textarea name="recommended_control" rows="2" class="small" placeholder="Proposed controls">{{ h.recommended_control }}</textarea>
+                <input type="text" name="action_party" value="{{ h.action_party }}" class="small" placeholder="Action party">
+                <button type="submit" class="secondary" style="padding:3px 8px;font-size:11px;margin-top:4px;">Save</button>
+              </form>
+            </details>
+          </td>
         </tr>
         {% empty %}
         <tr><td colspan="10" class="muted">No risk scenarios match the current filter.</td></tr>

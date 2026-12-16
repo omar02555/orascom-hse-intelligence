@@ -7,36 +7,17 @@
   <div>
     <p class="eyebrow">AUTONOMOUS AI ENGINEERING MODULE · ISO 17776 · {{ active_project.name }}</p>
     <h1>{% tr "HAZID Study" %}</h1>
-    <p class="muted">Provide the 4 study inputs and optional P&amp;ID/technical documents — ORASCOM HSE Intelligence generates the complete HAZID register, QC audit, and 21-section engineering PDF automatically.</p>
+    <p class="muted">Enter Executive Summary, Purpose, and Scope — ORASCOM HSE Intelligence automatically generates the complete HAZID hazard register, MAH evaluation, QC audit, and 21-section engineering PDF.</p>
   </div>
 </div>
 <div class="grid-2">
   <div class="card">
     <h3>{% tr "Generate Complete HAZID Study" %}</h3>
-    <form method="post" enctype="multipart/form-data" data-analysis-form>
+    <form method="post" data-analysis-form>
       {% csrf_token %}
-      <label class="form-field">Study Title *<input type="text" name="title" required minlength="3" placeholder="e.g. Ahmed Omar Hashem Pumping Station — Booster Unit HAZID"></label>
-      <label class="form-field">Purpose *<textarea name="purpose" rows="2" required placeholder="Define objective, facility phase, and safety decision goals"></textarea></label>
-      <label class="form-field">Scope *<textarea name="scope" rows="2" required placeholder="Process boundaries, systems, utilities, and operational/maintenance activities"></textarea></label>
-      <label class="form-field">Process Design Parameters *<textarea name="process_design_parameters" rows="3" required placeholder="Operating pressure, temperature, flowrates, fluids, equipment tags, capacities"></textarea></label>
-      <div class="grid-2">
-        <label class="form-field">Risk Matrix Template
-          <select name="matrix_choice">
-            <option value="5x5">ORASCOM HSE-P-04 (5×5)</option>
-            <option value="6x6">Corporate Reference Matrix (6×6)</option>
-          </select>
-        </label>
-        <label class="form-field">Document Category
-          <select name="doc_category">
-            {% for val, lbl in doc_categories %}
-              <option value="{{ val }}">{{ lbl }}</option>
-            {% endfor %}
-          </select>
-        </label>
-      </div>
-      <label class="form-field">Supporting Documents (P&amp;ID, PFD, Datasheets, Procedures — Optional)
-        <input type="file" name="supporting_documents" multiple accept=".pdf,.docx,.txt,.csv,.png,.jpg,.jpeg">
-      </label>
+      <label class="form-field">Executive Summary *<textarea name="executive_summary" rows="4" required minlength="10" placeholder="Summarize the facility, project activities, and affected personnel/operations..."></textarea></label>
+      <label class="form-field">Purpose *<textarea name="purpose" rows="3" required minlength="10" placeholder="Define hazard identification objective, MAH screening, and safeguard goals..."></textarea></label>
+      <label class="form-field">Scope *<textarea name="scope" rows="3" required minlength="10" placeholder="List construction/process activities, boundaries, and interfaces..."></textarea></label>
       <button type="submit" class="primary">{% tr "Generate Complete Study" %}</button>
     </form>
     {% include "observations/partials/analysis_loader.html" %}

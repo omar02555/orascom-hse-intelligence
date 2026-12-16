@@ -7,7 +7,7 @@
   <div>
     <p class="eyebrow">AUTONOMOUS AI ENGINEERING MODULE · IEC 61882 · {{ active_project.name }}</p>
     <h1>{% tr "HAZOP Study" %}</h1>
-    <p class="muted">Automated node boundary division, design intent extraction, parameter × guideword deviation analysis, and 21-section engineering PDF generation.</p>
+    <p class="muted">Preserves the standard HAZOP inputs while automatically identifying process nodes, design intent, and parameter × guideword deviations from P&amp;IDs and process data.</p>
   </div>
 </div>
 <div class="grid-2">
@@ -15,26 +15,19 @@
     <h3>{% tr "Generate Complete HAZOP Study" %}</h3>
     <form method="post" enctype="multipart/form-data" data-analysis-form>
       {% csrf_token %}
-      <label class="form-field">Study Title *<input type="text" name="title" required minlength="3" placeholder="e.g. Pumping Station Header & Discharge Line HAZOP"></label>
-      <label class="form-field">Purpose *<textarea name="purpose" rows="2" required placeholder="Identify process deviations from design intent and operability hazards"></textarea></label>
-      <label class="form-field">Scope *<textarea name="scope" rows="2" required placeholder="P&amp;ID boundaries, nodes in-scope, and exclusions"></textarea></label>
-      <label class="form-field">Process Design Parameters *<textarea name="process_design_parameters" rows="3" required placeholder="Design/operating P, T, flow, fluid composition, control valves, PSVs"></textarea></label>
-      <div class="grid-2">
-        <label class="form-field">Risk Matrix Template
-          <select name="matrix_choice">
-            <option value="5x5">ORASCOM HSE-P-04 (5×5)</option>
-            <option value="6x6">Corporate Reference Matrix (6×6)</option>
-          </select>
-        </label>
-        <label class="form-field">Document Category
-          <select name="doc_category">
-            {% for val, lbl in doc_categories %}
-              <option value="{{ val }}">{{ lbl }}</option>
-            {% endfor %}
-          </select>
-        </label>
-      </div>
-      <label class="form-field">Supporting Documents (P&amp;ID, PFD, Control Narratives — Optional)
+      <label class="form-field">Study Title *<input type="text" name="title" required minlength="3" placeholder="e.g. LPG Transfer Pipeline Tie-In &amp; Pumping System HAZOP"></label>
+      <label class="form-field">Facility Type<input type="text" name="facility_type" placeholder="e.g. Operating LPG Storage &amp; Pumping Facility"></label>
+      <label class="form-field">Lifecycle Phase<input type="text" name="lifecycle_phase" placeholder="e.g. Construction Tie-In / Pre-Commissioning"></label>
+      <label class="form-field">Purpose &amp; Scope *<textarea name="purpose" rows="3" required placeholder="Define design intent, operating limits, connected equipment, and P&amp;ID boundaries..."></textarea></label>
+      <label class="form-field">Link Repository P&amp;ID Drawing (Optional)
+        <select name="station_diagram_id">
+          <option value="">— Select Repository P&amp;ID or None —</option>
+          {% for d in station_diagrams %}
+            <option value="{{ d.id }}">{{ d.drawing_number }} (Rev {{ d.revision }}, {{ d.floor }}) — {{ d.title_en }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="form-field">Supporting P&amp;ID / Process Documents (Optional)
         <input type="file" name="supporting_documents" multiple accept=".pdf,.docx,.txt,.csv,.png,.jpg,.jpeg">
       </label>
       <button type="submit" class="primary">{% tr "Generate Complete Study" %}</button>

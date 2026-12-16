@@ -45,6 +45,7 @@ def launch_autonomous_study_thread(
     study_type: str,
     study_obj: Any,
     matrix_choice: str = "5x5",
+    selected_diagram_id: str | None = None,
     run_sync: bool = False,
 ) -> str:
     progress_key = f"study-{study_type.lower()}-{study_obj.id}-{uuid.uuid4().hex[:8]}"
@@ -68,6 +69,7 @@ def launch_autonomous_study_thread(
                 study_obj=study_obj,
                 progress_key=progress_key,
                 matrix_choice=matrix_choice,
+                selected_diagram_id=selected_diagram_id,
             )
         except Exception:
             pass

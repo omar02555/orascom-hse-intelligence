@@ -229,3 +229,31 @@ def test_autonomous_hazid_hazop_ra_pipelines_and_21_section_pdfs(client):
     client.post(reverse("hazid:review_status", kwargs={"pk": hazid_study.id}), {"new_study_status": "APPROVED"})
     hazid_study.refresh_from_db()
     assert hazid_study.study_status == StudyWorkflowStatus.APPROVED
+
+    # 5. Exact 3-field forms & inline row editing
+    ra_page = client.get(reverse("risk_assessment:index")).content.decode()
+    assert 'name="description"' in ra_page
+    assert 'name="activity_type"' in ra_page
+    assert 'name="location"' in ra_page
+    assert 'name="purpose"' not in ra_page
+
+    hazid_page = client.get(reverse("hazid:index")).content.decode()
+    assert 'name="executive_summary"' in hazid_page
+    assert 'name="purpose"' in hazid_page
+    assert 'name="scope"' in hazid_page
+    assert 'name="process_design_parameters"' not in hazid_page
+
+    first_h = hazid_study.hazards.first()
+    client.post(
+        reverse("hazid:detail", kwargs={"pk": hazid_study.id}),
+        {
+            "form_action": "edit_row",
+            "row_id": str(first_h.id),
+            "existing_controls": "Verified PTW-104 active on site",
+            "recommendations": "Verify PSV-101 calibration",
+            "action_party": "Process Safety Lead",
+        },
+    )
+    first_h.refresh_from_db()
+    assert first_h.action_party == "Process Safety Lead"
+    assert first_h.review_status == "REVIEWED"

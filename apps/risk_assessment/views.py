@@ -36,26 +36,38 @@ def risk_index_view(request):
     assessments = RiskAssessment.objects.for_user(request.user).prefetch_related("hazards")
 
     if request.method == "POST":
-        title = request.POST.get("title", "").strip()
+        description = request.POST.get("description", "").strip()
+        activity_type = request.POST.get("activity_type", "").strip()[:100]
+        location = request.POST.get("location", "").strip()[:200]
+        selected_diagram_id = request.POST.get("station_diagram_id", "").strip() or None
         is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
-        if len(title) < 3:
+
+        raw_title = request.POST.get("title", "").strip()
+        derived_title = raw_title or (f"{activity_type} — {description[:80]}" if activity_type and description else description[:100])
+        if len(derived_title.strip()) < 3:
             if is_ajax:
-                return JsonResponse({"ok": False, "error": "Study title is required (min 3 characters)."}, status=400)
-            messages.error(request, "Assessment title is required (min 3 characters).")
+                return JsonResponse({"ok": False, "error": "Description, Activity Type, and Location are required."}, status=400)
+            messages.error(request, "Description, Activity Type, and Location are required.")
             return redirect("risk_assessment:index")
+
         assessment = RiskAssessment.objects.create(
             owner=request.user,
-            title=title[:200],
-            purpose=request.POST.get("purpose", "").strip(),
-            scope=request.POST.get("scope", "").strip(),
-            process_design_parameters=request.POST.get("process_design_parameters", "").strip(),
-            description=request.POST.get("description", "").strip(),
-            activity_type=request.POST.get("activity_type", "").strip()[:100],
-            location=request.POST.get("location", "").strip()[:200],
+            title=derived_title[:200],
+            purpose=request.POST.get("purpose", "").strip() or f"Evaluate {activity_type or 'project'} risks at {location or 'site'}.",
+            scope=request.POST.get("scope", "").strip() or description,
+            process_design_parameters=request.POST.get("process_design_parameters", "").strip() or f"Activity: {activity_type}. Location: {location}.",
+            description=description,
+            activity_type=activity_type,
+            location=location,
         )
         save_supporting_documents(request, study_type="RISK_ASSESSMENT", study_id=assessment.id)
-        matrix_choice = request.POST.get("matrix_choice", "5x5").strip()
-        launch_autonomous_study_thread(study_type="RISK_ASSESSMENT", study_obj=assessment, matrix_choice=matrix_choice)
+        matrix_choice = request.POST.get("matrix_choice", "6x6").strip()
+        launch_autonomous_study_thread(
+            study_type="RISK_ASSESSMENT",
+            study_obj=assessment,
+            matrix_choice=matrix_choice,
+            selected_diagram_id=selected_diagram_id,
+        )
         log_audit_event(
             action="RISK_ASSESSMENT_CREATED",
             actor=request.user,
@@ -158,6 +170,8 @@ def risk_index_view(request):
         },
     ]
 
+    from apps.station_diagrams.models import StationDiagram
+
     return render(
         request,
         "risk_assessment/index.html",
@@ -169,6 +183,7 @@ def risk_index_view(request):
             "risk_bands_legend": risk_bands_legend,
             "receptor_policies": RiskMatrixConfig.ReceptorPolicy.choices,
             "doc_categories": StudySupportingDocument.DocCategory.choices,
+            "station_diagrams": StationDiagram.objects.all(),
         },
     )
 
@@ -239,6 +254,23 @@ def risk_detail_view(request, pk):
     matrix = get_or_create_default_matrix()
 
     if request.method == "POST":
+        if request.POST.get("form_action") == "edit_row":
+            row_id = request.POST.get("row_id", "").strip()
+            row = get_object_or_404(RiskAssessmentHazard, pk=row_id, assessment=assessment)
+            row.existing_controls = request.POST.get("existing_controls", row.existing_controls).strip()
+            recs_raw = request.POST.get("recommended_control", "").strip()
+            if recs_raw:
+                row.recommended_control = recs_raw
+                row.proposed_controls_with_standards = [r.strip() for r in recs_raw.splitlines() if r.strip()]
+            row.action_party = request.POST.get("action_party", row.action_party).strip()[:150]
+            row.review_status = request.POST.get("review_status", "").strip()[:32] or "REVIEWED"
+            row.save(update_fields=[
+                "existing_controls", "recommended_control", "proposed_controls_with_standards",
+                "action_party", "review_status",
+            ])
+            messages.success(request, f"Updated Risk Scenario {row.risk_ref_no or row.id}.")
+            return redirect("risk_assessment:detail", pk=assessment.id)
+
         step = request.POST.get("activity_step", "").strip()
         hazard_txt = request.POST.get("potential_hazard", "").strip()
         rec_ctrl = request.POST.get("recommended_control", "").strip()

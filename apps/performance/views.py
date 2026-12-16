@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from datetime import timedelta
 
 from django.contrib import messages
 from django.db import transaction
@@ -32,12 +33,17 @@ def build_individual_engineer_charts_data(engineer: CustomUser, lang: str = "en"
         .order_by("created_at")
     )
 
-    # 1. Daily activity submissions timeline
-    daily_counts: Counter[str] = Counter()
-    for act in activities:
-        daily_counts[act.created_at.strftime("%Y-%m-%d")] += 1
-    timeline_labels = sorted(daily_counts.keys())
-    timeline_values = [daily_counts[d] for d in timeline_labels]
+    # 1. Daily activity submissions timeline (continuous local dates)
+    daily_counts_dt: Counter = Counter(timezone.localtime(act.created_at).date() for act in activities)
+    if daily_counts_dt:
+        min_day = min(daily_counts_dt.keys())
+        max_day = max(daily_counts_dt.keys())
+        all_days = [min_day + timedelta(days=i) for i in range((max_day - min_day).days + 1)]
+        timeline_labels = [d.strftime("%Y-%m-%d") for d in all_days]
+        timeline_values = [daily_counts_dt.get(d, 0) for d in all_days]
+    else:
+        timeline_labels = []
+        timeline_values = []
 
     # 2. Activity type breakdown
     type_counts: Counter[str] = Counter(act.activity_type for act in activities)
@@ -147,16 +153,18 @@ def manager_performance_index_view(request):
 
 @manager_required
 def performance_overview_charts_data_view(request):
-    engineers = CustomUser.objects.filter(
-        role=CustomUser.Role.HSE_ENGINEER
-    ).order_by("full_name")
+    engineers = list(
+        CustomUser.objects.filter(role=CustomUser.Role.HSE_ENGINEER).order_by("full_name")
+    )
+    name_counts = Counter(e.full_name for e in engineers)
     labels: list[str] = []
     activities_vals: list[int] = []
     actions_vals: list[int] = []
     closures_vals: list[int] = []
     for eng in engineers:
         m = analyze_engineer_performance(eng)["metrics"]
-        labels.append(eng.full_name)
+        lbl = f"{eng.full_name} ({eng.email})" if name_counts[eng.full_name] > 1 else eng.full_name
+        labels.append(lbl)
         activities_vals.append(m["total_activities"])
         actions_vals.append(m["corrective_actions_recorded"])
         closures_vals.append(m["verified_closures"])
