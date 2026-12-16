@@ -47,9 +47,10 @@ if _use_sqlite_forced or not _tcp_reachable(_redis_host, _redis_port):
         }
     }
 
-# Cloudflare Tunnel support (preserve local dev access alongside public HTTPS tunnel)
-if ".trycloudflare.com" not in ALLOWED_HOSTS:  # noqa: F405
-    ALLOWED_HOSTS.append(".trycloudflare.com")  # noqa: F405
+# Cloudflare Tunnel & Workers support (preserve local dev access alongside public HTTPS)
+for _cf_host in (".trycloudflare.com", ".workers.dev"):
+    if _cf_host not in ALLOWED_HOSTS:  # noqa: F405
+        ALLOWED_HOSTS.append(_cf_host)  # noqa: F405
 
 _extra_csrf_origins = [
     origin.strip()
@@ -60,6 +61,8 @@ CSRF_TRUSTED_ORIGINS = list(
     dict.fromkeys(
         [
             "https://*.trycloudflare.com",
+            "https://*.workers.dev",
+            "https://orascom-hse-intelligence.register-1.workers.dev",
             "http://127.0.0.1:8000",
             "http://localhost:8000",
             *_extra_csrf_origins,

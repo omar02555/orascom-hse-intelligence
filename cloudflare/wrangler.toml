@@ -4,4 +4,4 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 
 [vars]
-UPSTREAM_ORIGIN = "https://orascom-hse-intelligence.vercel.app"
+UPSTREAM_ORIGIN = "https://looking-extra-adaptation-reflection.trycloudflare.com"

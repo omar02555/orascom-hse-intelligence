@@ -1,5 +1,6 @@
 # Secrets & local runtime
 .env
+.vercel
 .venv/
 *.sqlite3
 *.db
@@ -29,3 +30,4 @@ __pycache__/
 htmlcov/
 staticfiles/
 *.log
+.env*
