@@ -28,7 +28,7 @@ def _get_accessible_nearmiss_or_403(request, pk):
         NearMissReport.objects.select_related("activity", "activity__engineer"),
         pk=pk,
     )
-    if not request.user.is_hse_manager and report.activity.engineer_id != request.user.id:
+    if not request.user.is_hse_leadership and report.activity.engineer_id != request.user.id:
         return None
     return report
 

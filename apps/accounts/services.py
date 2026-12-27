@@ -81,8 +81,13 @@ def create_engineer_account(
     role: str = CustomUser.Role.HSE_ENGINEER,
     request=None,
 ) -> CustomUser:
-    if role not in (CustomUser.Role.HSE_ENGINEER, CustomUser.Role.SITE_ENGINEER):
-        raise ValueError("Unsupported role for manager-created engineer account.")
+    if role not in (
+        CustomUser.Role.HSE_TEAM_LEADER,
+        CustomUser.Role.SENIOR_HSE_SUPERVISOR,
+        CustomUser.Role.HSE_ENGINEER,
+        CustomUser.Role.SITE_ENGINEER,
+    ):
+        raise ValueError("Unsupported role for manager-created account.")
     engineer = CustomUser.objects.create_user(
         email=email,
         full_name=full_name,

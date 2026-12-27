@@ -1219,7 +1219,7 @@ def private_media_proxy_view(request, media_id):
         ActivityMedia.objects.select_related("activity"),
         pk=media_id,
     )
-    if not request.user.is_hse_manager and media.activity.engineer_id != request.user.id:
+    if not Activity.objects.for_user(request.user).filter(pk=media.activity_id).exists():
         log_audit_event(
             action="UNAUTHORIZED_MEDIA_ACCESS_DENIED",
             actor=request.user,

@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from apps.accounts.permissions import manager_required
+from apps.accounts.permissions import leadership_required, manager_required
 from apps.audit.services import log_audit_event
 
 from .local_embeddings import hybrid_rrf_retrieve
@@ -16,7 +16,7 @@ from .models import CompanyProcedure, ProcedureExcerpt, ProcedureRevision
 from .retrieval import RetrievableExcerpt
 
 
-@manager_required
+@leadership_required
 def library_view(request):
     status_filter = request.GET.get("status", "").strip()
     q = request.GET.get("q", "").strip()
@@ -59,7 +59,7 @@ def library_view(request):
     )
 
 
-@manager_required
+@leadership_required
 def revision_detail_view(request, rev_id):
     revision = get_object_or_404(
         ProcedureRevision.objects.select_related("procedure", "verified_by"),
@@ -158,7 +158,7 @@ def withdraw_revision_view(request, rev_id):
     return redirect("company_procedures:revision_detail", rev_id=revision.id)
 
 
-@manager_required
+@leadership_required
 def local_rag_search_view(request):
     query = request.GET.get("q", "").strip()
     include_pending = request.GET.get("include_pending") == "on"

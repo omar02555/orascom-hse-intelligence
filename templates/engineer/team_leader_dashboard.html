@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Team Leader Dashboard" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="hero-dark">
+  <div>
+    <p class="eyebrow">{% tr "HSE TEAM LEADER" %} · {{ active_project.name }}</p>
+    <h1>{% tr "Team Leader Dashboard" %}</h1>
+    <p>{% tr "Operational oversight across field teams, SIMOPS, PTW, Environmental NCRs, Chemical Safety, and central RACI corrective actions." %}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'simops:index' %}" class="primary">{% tr "SIMOPS" %}</a>
+    <a href="{% url 'ptw:index' %}" class="secondary">{% tr "Permit to Work (PTW)" %}</a>
+    <a href="{% url 'environmental_audit:index' %}" class="secondary">{% tr "Environmental Audit Checklist" %}</a>
+    <a href="{% url 'workflows:action_list' %}" class="secondary">{% tr "Corrective Actions (RACI)" %}</a>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <a href="{% url 'activity_history:manager_all' %}" class="kpi-card kpi-link"><div class="kpi-label">{% tr "All Team Activities" %}</div><div class="kpi-value">{{ total_team_activities }}</div></a>
+  <a href="{% url 'simops:index' %}" class="kpi-card kpi-link"><div class="kpi-label">{% tr "SIMOPS Active / Conflicts" %}</div><div class="kpi-value">{{ simops_active }} / {{ simops_conflicts }}</div></a>
+  <a href="{% url 'ptw:index' %}" class="kpi-card kpi-link"><div class="kpi-label">{% tr "PTW Active / Pending" %}</div><div class="kpi-value">{{ ptw_active }} / {{ ptw_pending }}</div></a>
+  <a href="{% url 'environmental_audit:index' %}" class="kpi-card kpi-link"><div class="kpi-label">{% tr "Submitted NCRs" %}</div><div class="kpi-value">{{ submitted_ncrs }}</div></a>
+  <a href="{% url 'workflows:action_list' %}" class="kpi-card kpi-link"><div class="kpi-label">{% tr "Open Corrective Actions (RACI)" %}</div><div class="kpi-value">{{ open_actions }}</div></a>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-head">
+      <h3 style="margin:0;">{% tr "Recent Team Activities" %}</h3>
+      <a href="{% url 'activity_history:manager_all' %}" class="small">{% tr "View All" %} →</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% tr "Title" %}</th><th>{% tr "Engineer" %}</th><th>{% tr "Status" %}</th><th>{% tr "Date" %}</th></tr></thead>
+        <tbody>
+          {% for act in team_activities %}
+          <tr>
+            <td><a href="{% url 'observations:detail' pk=act.id %}"><strong>{{ act.title|truncatechars:42 }}</strong></a></td>
+            <td class="small">{{ act.engineer.full_name }}</td>
+            <td><span class="badge">{{ act.get_status_display }}</span></td>
+            <td class="small muted">{{ act.created_at|date:"Y-m-d" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="muted">{% tr "No team activities recorded yet." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h3 style="margin:0;">{% tr "Open Corrective Actions (RACI)" %}</h3>
+      <a href="{% url 'workflows:action_list' %}" class="small">{% tr "View All" %} →</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% tr "Reference" %}</th><th>{% tr "Title" %}</th><th>{% tr "Due Date" %}</th><th>{% tr "Status" %}</th></tr></thead>
+        <tbody>
+          {% for ca in pending_actions %}
+          <tr>
+            <td><a href="{% url 'workflows:action_detail' pk=ca.id %}"><strong>{{ ca.reference_number }}</strong></a></td>
+            <td class="small">{{ ca.title|truncatechars:42 }}</td>
+            <td class="small">{{ ca.due_date|date:"Y-m-d"|default:"—" }}{% if ca.is_overdue %} <span class="badge badge-suspended">OVERDUE</span>{% endif %}</td>
+            <td><span class="badge">{{ ca.get_status_display }}</span></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="muted">{% tr "No open corrective actions." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

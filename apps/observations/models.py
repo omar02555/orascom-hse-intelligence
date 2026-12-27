@@ -18,7 +18,7 @@ class ActivityQuerySet(models.QuerySet):
     def for_user(self, user):
         if not user or not getattr(user, "is_authenticated", False):
             return self.none()
-        if getattr(user, "is_hse_manager", False):
+        if getattr(user, "is_hse_leadership", False):
             return self
         from django.db.models import Q
 

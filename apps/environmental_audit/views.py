@@ -139,7 +139,7 @@ def ensure_starter_templates() -> None:
 
 def _filtered_audits(request):
     qs = EnvironmentalAudit.objects.select_related("template", "auditor", "reviewer").all()
-    if not request.user.is_hse_manager:
+    if not request.user.is_hse_leadership:
         qs = qs.filter(Q(auditor=request.user) | Q(reviewer=request.user))
     status_filter = request.GET.get("status", "").strip().upper()
     query = request.GET.get("q", "").strip()
@@ -161,7 +161,7 @@ def env_index_view(request):
     ensure_starter_templates()
     qs, status_filter, query = _filtered_audits(request)
     all_audits = EnvironmentalAudit.objects.all()
-    if not request.user.is_hse_manager:
+    if not request.user.is_hse_leadership:
         all_audits = all_audits.filter(Q(auditor=request.user) | Q(reviewer=request.user))
     all_findings = EnvironmentalFinding.objects.filter(audit__in=all_audits)
     overdue = CorrectiveActionItem.objects.filter(
@@ -483,7 +483,7 @@ def env_detail_view(request, pk):
         EnvironmentalAudit.objects.select_related("template", "auditor", "reviewer", "submitted_by", "verified_by"),
         pk=pk,
     )
-    if not request.user.is_hse_manager and audit.auditor_id != request.user.id and audit.reviewer_id != request.user.id:
+    if not request.user.is_hse_leadership and audit.auditor_id != request.user.id and audit.reviewer_id != request.user.id:
         return HttpResponseForbidden("Access denied: you do not have permission to view this inspection.")
 
     items = list(audit.template.items.all()) if audit.template_id else []
@@ -711,7 +711,7 @@ def env_upload_finding_photos_view(request, pk, finding_id):
 def env_finding_photo_proxy_view(request, photo_id):
     photo = get_object_or_404(EnvironmentalFindingPhoto.objects.select_related("finding__audit"), pk=photo_id)
     audit = photo.finding.audit
-    if not request.user.is_hse_manager and audit.auditor_id != request.user.id and audit.reviewer_id != request.user.id:
+    if not request.user.is_hse_leadership and audit.auditor_id != request.user.id and audit.reviewer_id != request.user.id:
         return HttpResponseForbidden("Access denied.")
     return FileResponse(photo.file.open("rb"), as_attachment=False, content_type=photo.content_type)
 
@@ -734,7 +734,7 @@ def env_delete_finding_photo_view(request, photo_id):
 @hse_staff_required
 def env_ncr_pdf_preview_view(request, pk):
     audit = get_object_or_404(EnvironmentalAudit, pk=pk)
-    if not request.user.is_hse_manager and audit.auditor_id != request.user.id and audit.reviewer_id != request.user.id:
+    if not request.user.is_hse_leadership and audit.auditor_id != request.user.id and audit.reviewer_id != request.user.id:
         return HttpResponseForbidden("Access denied.")
     pdf_bytes = build_ncr_pdf_bytes(audit)
     resp = HttpResponse(pdf_bytes, content_type="application/pdf")
@@ -747,7 +747,7 @@ def env_ncr_pdf_preview_view(request, pk):
 def env_ncr_version_download_view(request, version_id):
     ver = get_object_or_404(EnvironmentalNcrReportVersion.objects.select_related("audit"), pk=version_id)
     audit = ver.audit
-    if not request.user.is_hse_manager and audit.auditor_id != request.user.id and audit.reviewer_id != request.user.id:
+    if not request.user.is_hse_leadership and audit.auditor_id != request.user.id and audit.reviewer_id != request.user.id:
         return HttpResponseForbidden("Access denied.")
     log_audit_event(
         action="ENV_NCR_PDF_DOWNLOADED",

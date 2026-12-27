@@ -82,6 +82,8 @@ class CreateEngineerForm(forms.Form):
         required=False,
         initial=CustomUser.Role.HSE_ENGINEER,
         choices=[
+            (CustomUser.Role.HSE_TEAM_LEADER, "HSE Team Leader"),
+            (CustomUser.Role.SENIOR_HSE_SUPERVISOR, "Senior HSE Supervisor"),
             (CustomUser.Role.HSE_ENGINEER, "HSE Engineer"),
             (CustomUser.Role.SITE_ENGINEER, "Site Engineer (Limited Access)"),
         ],
@@ -99,7 +101,12 @@ class CreateEngineerForm(forms.Form):
         val = (self.cleaned_data.get("role") or "").strip().upper()
         if not val:
             return CustomUser.Role.HSE_ENGINEER
-        if val not in (CustomUser.Role.HSE_ENGINEER, CustomUser.Role.SITE_ENGINEER):
+        if val not in (
+            CustomUser.Role.HSE_TEAM_LEADER,
+            CustomUser.Role.SENIOR_HSE_SUPERVISOR,
+            CustomUser.Role.HSE_ENGINEER,
+            CustomUser.Role.SITE_ENGINEER,
+        ):
             raise forms.ValidationError("Invalid role selection.")
         return val
 

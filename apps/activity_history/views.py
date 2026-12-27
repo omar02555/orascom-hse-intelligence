@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from apps.accounts.models import CustomUser
-from apps.accounts.permissions import manager_required
+from apps.accounts.permissions import leadership_required, manager_required
 from apps.audit.services import log_audit_event
 from apps.observations.models import Activity
 
@@ -71,7 +71,7 @@ def engineer_history_view(request):
     )
 
 
-@manager_required
+@leadership_required
 def manager_all_history_view(request):
     qs = (
         Activity.objects.for_user(request.user)
@@ -79,7 +79,13 @@ def manager_all_history_view(request):
         .prefetch_related("ai_analyses__hazards", "selected_actions")
     )
     qs = _apply_history_filters(request, qs, allow_engineer_filter=True)
-    engineers = CustomUser.objects.filter(role=CustomUser.Role.HSE_ENGINEER).order_by("full_name")
+    engineers = CustomUser.objects.filter(
+        role__in=[
+            CustomUser.Role.HSE_TEAM_LEADER,
+            CustomUser.Role.SENIOR_HSE_SUPERVISOR,
+            CustomUser.Role.HSE_ENGINEER,
+        ]
+    ).order_by("full_name")
     return render(
         request,
         "activity_history/list.html",
@@ -97,7 +103,7 @@ def manager_all_history_view(request):
 @require_POST
 def add_activity_revision_view(request, pk):
     activity = get_object_or_404(Activity, pk=pk)
-    if not request.user.is_hse_manager and activity.engineer_id != request.user.id:
+    if not request.user.is_hse_leadership and activity.engineer_id != request.user.id:
         return HttpResponseForbidden("Access denied.")
 
     reason = request.POST.get("reason", "").strip()

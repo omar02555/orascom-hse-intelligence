@@ -34,6 +34,26 @@ def manager_required(view_func):
     return _wrapped
 
 
+def leadership_required(view_func):
+    """Allow active HSE_MANAGER or HSE_TEAM_LEADER (team oversight without admin rights)."""
+
+    @login_required
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        user = request.user
+        if not getattr(user, "is_account_usable", False):
+            if _is_api_or_htmx_json(request):
+                return JsonResponse({"detail": "Account is suspended or inactive."}, status=403)
+            return HttpResponseForbidden("Account is suspended or inactive.")
+        if not getattr(user, "is_hse_leadership", False):
+            if _is_api_or_htmx_json(request):
+                return JsonResponse({"detail": "HSE leadership access required."}, status=403)
+            return HttpResponseForbidden("HSE leadership access required.")
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped
+
+
 def engineer_or_manager_required(view_func):
     """Allow any active authenticated HSE_MANAGER or HSE_ENGINEER (excludes least-privilege SITE_ENGINEER)."""
 

@@ -115,7 +115,7 @@ def user_can_access_record(user, module: str, record_id: str) -> bool:
     """Enforce least-privilege record-level access across shared workflows."""
     if not user or not getattr(user, "is_authenticated", False) or not getattr(user, "is_account_usable", False):
         return False
-    if user.is_hse_manager:
+    if user.is_hse_leadership:
         return True
 
     rec_id = str(record_id)

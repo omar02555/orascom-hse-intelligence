@@ -50,6 +50,24 @@ class CustomUserManager(BaseUserManager):
         extra_fields.setdefault("must_change_password", True)
         return self._create_user(email, full_name, password, **extra_fields)
 
+    def create_team_leader(self, email: str, full_name: str, password: str, **extra_fields):
+        extra_fields.setdefault("role", CustomUser.Role.HSE_TEAM_LEADER)
+        extra_fields.setdefault("account_status", CustomUser.AccountStatus.ACTIVE)
+        extra_fields.setdefault("is_active", True)
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        extra_fields.setdefault("must_change_password", True)
+        return self._create_user(email, full_name, password, **extra_fields)
+
+    def create_senior_supervisor(self, email: str, full_name: str, password: str, **extra_fields):
+        extra_fields.setdefault("role", CustomUser.Role.SENIOR_HSE_SUPERVISOR)
+        extra_fields.setdefault("account_status", CustomUser.AccountStatus.ACTIVE)
+        extra_fields.setdefault("is_active", True)
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        extra_fields.setdefault("must_change_password", True)
+        return self._create_user(email, full_name, password, **extra_fields)
+
     def create_manager(self, email: str, full_name: str, password: str, **extra_fields):
         extra_fields.setdefault("role", CustomUser.Role.HSE_MANAGER)
         extra_fields.setdefault("account_status", CustomUser.AccountStatus.ACTIVE)
@@ -72,6 +90,8 @@ class CustomUserManager(BaseUserManager):
 class CustomUser(AbstractBaseUser, PermissionsMixin):
     class Role(models.TextChoices):
         HSE_MANAGER = "HSE_MANAGER", "HSE Manager"
+        HSE_TEAM_LEADER = "HSE_TEAM_LEADER", "HSE Team Leader"
+        SENIOR_HSE_SUPERVISOR = "SENIOR_HSE_SUPERVISOR", "Senior HSE Supervisor"
         HSE_ENGINEER = "HSE_ENGINEER", "HSE Engineer"
         SITE_ENGINEER = "SITE_ENGINEER", "Site Engineer"
 
@@ -83,7 +103,7 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     email = models.EmailField(unique=True, max_length=254)
     full_name = models.CharField(max_length=150)
     role = models.CharField(
-        max_length=20,
+        max_length=32,
         choices=Role.choices,
         default=Role.HSE_ENGINEER,
         db_index=True,
@@ -132,6 +152,14 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
         return self.role == self.Role.HSE_MANAGER
 
     @property
+    def is_hse_team_leader(self) -> bool:
+        return self.role == self.Role.HSE_TEAM_LEADER
+
+    @property
+    def is_senior_hse_supervisor(self) -> bool:
+        return self.role == self.Role.SENIOR_HSE_SUPERVISOR
+
+    @property
     def is_hse_engineer(self) -> bool:
         return self.role == self.Role.HSE_ENGINEER
 
@@ -140,8 +168,25 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
         return self.role == self.Role.SITE_ENGINEER
 
     @property
+    def is_hse_leadership(self) -> bool:
+        return self.role in (self.Role.HSE_MANAGER, self.Role.HSE_TEAM_LEADER)
+
+    @property
+    def is_hse_supervisory(self) -> bool:
+        return self.role in (
+            self.Role.HSE_MANAGER,
+            self.Role.HSE_TEAM_LEADER,
+            self.Role.SENIOR_HSE_SUPERVISOR,
+        )
+
+    @property
     def is_hse_staff(self) -> bool:
-        return self.role in (self.Role.HSE_MANAGER, self.Role.HSE_ENGINEER)
+        return self.role in (
+            self.Role.HSE_MANAGER,
+            self.Role.HSE_TEAM_LEADER,
+            self.Role.SENIOR_HSE_SUPERVISOR,
+            self.Role.HSE_ENGINEER,
+        )
 
     @property
     def is_account_usable(self) -> bool:

@@ -466,6 +466,11 @@ AR_TRANSLATIONS: dict[str, str] = {
     "Save Draft & Add More Findings": "حفظ كمسودة وإضافة ملاحظات أخرى",
     "Save & Submit NCR Report Now": "حفظ وإرسال تقرير NCR الآن",
     "Photo Caption (optional)": "وصف الصورة (اختياري)",
+    "HSE TEAM LEADER": "قائد فريق السلامة",
+    "SENIOR HSE SUPERVISOR": "مشرف أول سلامة وصحة مهنية",
+    "Team Leader Dashboard": "لوحة قائد فريق السلامة",
+    "Supervisor Dashboard": "لوحة مشرف أول السلامة",
+    "All Team Activities": "جميع أنشطة الفريق",
 }
 
 

@@ -1,11 +1,11 @@
 from django.shortcuts import render
 
-from apps.accounts.permissions import manager_required
+from apps.accounts.permissions import leadership_required
 
 from .models import StandardsReference
 
 
-@manager_required
+@leadership_required
 def standards_index_view(request):
     authority = request.GET.get("authority", "").strip()
     refs = StandardsReference.objects.prefetch_related("clauses").all()

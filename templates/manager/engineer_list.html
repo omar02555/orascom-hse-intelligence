@@ -22,6 +22,8 @@
       {% tr "Role" %}
       <select name="role">
         <option value="">All Roles</option>
+        <option value="HSE_TEAM_LEADER" {% if role_filter == "HSE_TEAM_LEADER" %}selected{% endif %}>HSE Team Leader</option>
+        <option value="SENIOR_HSE_SUPERVISOR" {% if role_filter == "SENIOR_HSE_SUPERVISOR" %}selected{% endif %}>Senior HSE Supervisor</option>
         <option value="HSE_ENGINEER" {% if role_filter == "HSE_ENGINEER" %}selected{% endif %}>HSE Engineer</option>
         <option value="SITE_ENGINEER" {% if role_filter == "SITE_ENGINEER" %}selected{% endif %}>Site Engineer</option>
       </select>

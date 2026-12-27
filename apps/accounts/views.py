@@ -299,6 +299,61 @@ def manager_dashboard_view(request):
 def engineer_dashboard_view(request):
     if request.user.is_hse_manager:
         return redirect("manager:dashboard")
+    if request.user.is_hse_team_leader:
+        from apps.environmental_audit.models import EnvironmentalAudit
+        from apps.observations.models import Activity
+        from apps.ptw.models import PermitToWork
+        from apps.simops.models import SimopsInterfaceConflict, SimopsRecord
+        from apps.workflows.models import CorrectiveActionItem
+
+        team_activities = Activity.objects.select_related("engineer").order_by("-created_at")[:12]
+        return render(
+            request,
+            "engineer/team_leader_dashboard.html",
+            {
+                "total_team_activities": Activity.objects.count(),
+                "simops_active": SimopsRecord.objects.filter(status=SimopsRecord.Status.ACTIVE).count(),
+                "simops_conflicts": SimopsInterfaceConflict.objects.filter(review_status__in=["OPEN", "ESCALATED"]).count(),
+                "ptw_active": PermitToWork.objects.filter(status=PermitToWork.Status.ACTIVE).count(),
+                "ptw_pending": PermitToWork.objects.filter(
+                    status__in=["SUBMITTED", "TECHNICAL_REVIEW", "HSE_REVIEW"]
+                ).count(),
+                "submitted_ncrs": EnvironmentalAudit.objects.filter(
+                    status__in=["SUBMITTED", "HSE_MANAGER_REVIEW", "RETURNED_FOR_REVISION"]
+                ).count(),
+                "open_actions": CorrectiveActionItem.objects.exclude(
+                    status__in=["VERIFIED_CLOSED", "CANCELLED"]
+                ).count(),
+                "team_activities": team_activities,
+                "pending_actions": CorrectiveActionItem.objects.exclude(
+                    status__in=["VERIFIED_CLOSED", "CANCELLED"]
+                ).order_by("due_date", "-created_at")[:12],
+            },
+        )
+    if request.user.is_senior_hse_supervisor:
+        from apps.environmental_audit.models import EnvironmentalAudit
+        from apps.observations.models import Activity
+        from apps.ptw.models import PermitToWork
+        from apps.simops.models import SimopsRecord
+        from apps.workflows.models import CorrectiveActionItem
+
+        my_activities = Activity.objects.for_user(request.user).filter(engineer=request.user)
+        my_actions = CorrectiveActionItem.objects.filter(
+            participants__user=request.user
+        ).exclude(status__in=["VERIFIED_CLOSED", "CANCELLED"]).distinct().order_by("due_date", "-created_at")[:10]
+        return render(
+            request,
+            "engineer/supervisor_dashboard.html",
+            {
+                "my_observations_count": my_activities.count(),
+                "simops_active": SimopsRecord.objects.filter(status=SimopsRecord.Status.ACTIVE).count(),
+                "ptw_active": PermitToWork.objects.filter(status=PermitToWork.Status.ACTIVE).count(),
+                "my_ncrs_count": EnvironmentalAudit.objects.filter(auditor=request.user).count(),
+                "open_assigned_actions": my_actions.count(),
+                "recent_activities": list(my_activities[:10]),
+                "my_actions": my_actions,
+            },
+        )
     if request.user.is_site_engineer:
         from apps.workflows.models import (
             CorrectiveActionItem,
@@ -383,6 +438,8 @@ def engineer_dashboard_view(request):
 
 
 MANAGED_ENGINEER_ROLES = (
+    CustomUser.Role.HSE_TEAM_LEADER,
+    CustomUser.Role.SENIOR_HSE_SUPERVISOR,
     CustomUser.Role.HSE_ENGINEER,
     CustomUser.Role.SITE_ENGINEER,
 )

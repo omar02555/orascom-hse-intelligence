@@ -45,9 +45,9 @@ def action_list_view(request):
     module_filter = request.GET.get("module", "").strip().upper()
     query = request.GET.get("q", "").strip()
 
-    if user.is_hse_manager:
+    if user.is_hse_leadership:
         qs = CorrectiveActionItem.objects.all()
-    elif user.is_hse_engineer:
+    elif user.is_hse_staff:
         qs = CorrectiveActionItem.objects.filter(
             Q(participants__user=user) | Q(created_by=user)
         ).distinct()
@@ -310,7 +310,7 @@ def action_add_participant_view(request, pk):
 
 @authenticated_usable_required
 def shared_observations_view(request):
-    if request.user.is_hse_manager:
+    if request.user.is_hse_leadership:
         entries = ObservationShareParticipant.objects.select_related(
             "share", "share__activity", "share__shared_by", "user"
         ).order_by("-share__created_at")[:100]

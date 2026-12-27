@@ -53,3 +53,8 @@ class Command(BaseCommand):
             else:
                 EngineerProfile.objects.get_or_create(user=eng)
                 self.stdout.write(f"HSE Engineer already exists: {eng_email}")
+
+        if os.getenv("HSE_BOOTSTRAP_TEAM_PASSWORD", ""):
+            from django.core.management import call_command
+
+            call_command("provision_hse_team", stdout=self.stdout)
