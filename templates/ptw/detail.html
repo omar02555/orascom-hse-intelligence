@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{{ permit.reference_number }} — {% tr "Permit to Work (PTW)" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "PTW" %} · {{ permit.reference_number }} · {{ permit.permit_type.name }}</p>
+    <h1>{{ permit.location }}</h1>
+    <p class="muted"><span class="badge {% if permit.status == 'ACTIVE' or permit.status == 'APPROVED' %}badge-active{% elif permit.status == 'SUSPENDED' or permit.status == 'EXPIRED' or permit.status == 'REJECTED' %}badge-suspended{% else %}badge-pending{% endif %}">{{ permit.get_status_display }}</span> · {{ permit.work_start|date:"Y-m-d H:i" }} → {{ permit.work_end|date:"Y-m-d H:i" }}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'ptw:edit' pk=permit.id %}" class="secondary">{% tr "Edit" %}</a>
+    <a href="{% url 'ptw:index' %}" class="secondary">← {% tr "Back to PTW" %}</a>
+  </div>
+</div>
+
+{% if completeness_gaps %}
+<div class="callout warn">
+  <strong>{% tr "Completeness Advisory (Human Verification Required)" %}:</strong>
+  <ul class="small" style="margin:6px 0 0 18px;">
+    {% for g in completeness_gaps %}<li>{{ g }}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if simops_conflicts %}
+<div class="callout warn">
+  <strong>{% tr "Linked SIMOPS Open Conflicts" %}:</strong> {{ simops_conflicts|length }} open conflict(s) on <a href="{% url 'simops:detail' pk=permit.related_simops.id %}">{{ permit.related_simops.reference_number }}</a>. Review before authorization.
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Permit Details" %}</h3>
+    <p class="small"><strong>{% tr "Description" %}:</strong> {{ permit.work_description }}</p>
+    <p class="small"><strong>{% tr "Performing Authority" %}:</strong> {{ permit.performing_authority.full_name }}</p>
+    <p class="small"><strong>{% tr "HSE Reviewer" %}:</strong> {{ permit.hse_reviewer.full_name|default:"—" }}</p>
+    {% if permit.approved_by %}<p class="small"><strong>{% tr "Authorized By" %}:</strong> {{ permit.approved_by.full_name }} ({{ permit.approved_at|date:"Y-m-d H:i" }})</p>{% endif %}
+    <p class="small"><strong>{% tr "Hazards" %}:</strong> {{ permit.hazards_identified|default:"—" }}</p>
+    <p class="small"><strong>{% tr "Precautions" %}:</strong> {{ permit.required_precautions|default:"—" }}</p>
+    <p class="small"><strong>{% tr "Isolation / LOTO" %}:</strong> {{ permit.isolation_requirements|default:"—" }} / {{ permit.loto_reference|default:"—" }}</p>
+    <p class="small"><strong>{% tr "Gas Test" %}:</strong> {{ permit.gas_test_record|default:"—" }}</p>
+    <p class="small"><strong>{% tr "PPE" %}:</strong> {{ permit.required_ppe|default:permit.permit_type.default_required_ppe }}</p>
+    <p class="small"><strong>{% tr "TBT Confirmed" %}:</strong> {{ permit.toolbox_talk_confirmed|yesno:"Yes,No" }} · <strong>{% tr "Competency" %}:</strong> {{ permit.competency_confirmed|yesno:"Yes,No" }}</p>
+  </div>
+
+  <div class="card">
+    <h3>{% tr "Workflow Transition" %}</h3>
+    <p class="small muted">{% tr "Permits are never auto-approved. Authorized HSE Managers must perform approval and closure." %}</p>
+    {% if next_statuses %}
+    <form method="post" action="{% url 'ptw:transition' pk=permit.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Next Status" %}
+        <select name="target_status">
+          {% for val, label in next_statuses %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Decision / Review Notes" %}<textarea name="notes" rows="2"></textarea></label>
+      <button type="submit" class="primary">{% tr "Apply Transition" %}</button>
+    </form>
+    {% else %}
+    <p class="small muted">{% tr "No further transitions available." %}</p>
+    {% endif %}
+    {% if permit.related_simops %}
+      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+      <p class="small"><strong>{% tr "SIMOPS Link" %}:</strong> <a href="{% url 'simops:detail' pk=permit.related_simops.id %}">{{ permit.related_simops.reference_number }} — {{ permit.related_simops.title }}</a></p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Comments" %}</h3>
+    {% for c in comments %}<p class="small"><strong>{{ c.author.full_name }}</strong>: {{ c.body }}</p>{% empty %}<p class="small muted">{% tr "No comments yet." %}</p>{% endfor %}
+    <form method="post" action="{% url 'ptw:comment' pk=permit.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Comment" %}<textarea name="body" rows="2" required></textarea></label>
+      <button type="submit" class="secondary">{% tr "Post Comment" %}</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>{% tr "Private Attachments" %}</h3>
+    {% for att in attachments %}<p class="small"><a href="{% url 'workflows:download_attachment' attachment_id=att.id %}"><strong>{{ att.original_filename }}</strong></a></p>{% empty %}<p class="small muted">{% tr "No attachments yet." %}</p>{% endfor %}
+    <form method="post" action="{% url 'ptw:attachment' pk=permit.id %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <label class="form-field">{% tr "File" %}<input type="file" name="file" required></label>
+      <button type="submit" class="secondary">{% tr "Upload" %}</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -66,7 +66,7 @@ class FirstLoginPasswordChangeForm(forms.Form):
 
 
 class CreateEngineerForm(forms.Form):
-    """Strictly limited to the 4 official fields: Full Name, Email, Initial Password, Confirm."""
+    """Official fields: Full Name, Email, Initial Password, Confirm, plus optional Role (default HSE_ENGINEER)."""
 
     full_name = forms.CharField(
         max_length=150,
@@ -77,6 +77,15 @@ class CreateEngineerForm(forms.Form):
         max_length=254,
         label="Email Address",
     )
+    role = forms.ChoiceField(
+        label="Account Role",
+        required=False,
+        initial=CustomUser.Role.HSE_ENGINEER,
+        choices=[
+            (CustomUser.Role.HSE_ENGINEER, "HSE Engineer"),
+            (CustomUser.Role.SITE_ENGINEER, "Site Engineer (Limited Access)"),
+        ],
+    )
     initial_password = forms.CharField(
         label="Initial Password",
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
@@ -85,6 +94,14 @@ class CreateEngineerForm(forms.Form):
         label="Confirm Initial Password",
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
     )
+
+    def clean_role(self) -> str:
+        val = (self.cleaned_data.get("role") or "").strip().upper()
+        if not val:
+            return CustomUser.Role.HSE_ENGINEER
+        if val not in (CustomUser.Role.HSE_ENGINEER, CustomUser.Role.SITE_ENGINEER):
+            raise forms.ValidationError("Invalid role selection.")
+        return val
 
     def clean_full_name(self) -> str:
         name = " ".join(self.cleaned_data["full_name"].split())

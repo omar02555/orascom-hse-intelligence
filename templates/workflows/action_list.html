@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Corrective Actions (RACI)" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "SHARED WORKFLOW ENGINE" %}</p>
+    <h1>{% tr "Corrective Actions (RACI)" %}</h1>
+    <p class="muted">{% tr "Assign, track, attach evidence, distribute action plans, and verify closure across all HSE modules." %}</p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" class="filter-bar">
+    <label class="form-field">{% tr "Search" %}
+      <input type="search" name="q" value="{{ query }}" placeholder="CAPA ref or title...">
+    </label>
+    <label class="form-field">{% tr "Module" %}
+      <select name="module">
+        <option value="">{% tr "All Modules" %}</option>
+        {% for val, label in modules %}
+          <option value="{{ val }}" {% if module_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="form-field">{% tr "Status" %}
+      <select name="status">
+        <option value="">{% tr "All Statuses" %}</option>
+        {% for val, label in statuses %}
+          <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="secondary">{% tr "Filter" %}</button>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Reference" %}</th>
+          <th>{% tr "Title" %}</th>
+          <th>{% tr "Source Module" %}</th>
+          <th>{% tr "Priority" %}</th>
+          <th>{% tr "RACI Participants" %}</th>
+          <th>{% tr "Due Date" %}</th>
+          <th>{% tr "Status" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for action in actions %}
+        <tr>
+          <td><a href="{% url 'workflows:action_detail' pk=action.id %}"><strong>{{ action.reference_number }}</strong></a></td>
+          <td>{{ action.title }}</td>
+          <td class="small">{{ action.get_source_module_display }}</td>
+          <td><span class="badge {% if action.priority == 'CRITICAL' or action.priority == 'HIGH' %}badge-suspended{% else %}badge-pending{% endif %}">{{ action.get_priority_display }}</span></td>
+          <td class="small">
+            {% for p in action.participants.all %}
+              <span class="badge">{{ p.user.full_name }} ({{ p.raci_role|slice:":1" }})</span>
+            {% empty %}
+              <span class="muted">—</span>
+            {% endfor %}
+          </td>
+          <td class="small">{{ action.due_date|date:"Y-m-d"|default:"—" }}{% if action.is_overdue %} <span class="badge badge-suspended">OVERDUE</span>{% endif %}</td>
+          <td><span class="badge {% if action.status == 'VERIFIED_CLOSED' %}badge-active{% elif action.status == 'RETURNED' %}badge-suspended{% else %}badge-pending{% endif %}">{{ action.get_status_display }}</span></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="muted">{% tr "No corrective actions match the current filter." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if request.user.is_hse_staff %}
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Create New Corrective Action" %}</h3>
+    <form method="post" action="{% url 'workflows:action_create' %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Title" %}
+        <input type="text" name="title" required minlength="3" placeholder="Action description...">
+      </label>
+      <label class="form-field">{% tr "Description" %}
+        <textarea name="description" rows="2"></textarea>
+      </label>
+      <div class="grid-2">
+        <label class="form-field">{% tr "Source Module" %}
+          <select name="source_module">
+            {% for val, label in modules %}
+              <option value="{{ val }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="form-field">{% tr "Source Record ID (optional)" %}
+          <input type="text" name="source_record_id">
+        </label>
+      </div>
+      <div class="grid-2">
+        <label class="form-field">{% tr "Priority" %}
+          <select name="priority">
+            {% for val, label in priorities %}
+              <option value="{{ val }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="form-field">{% tr "Due Date" %}
+          <input type="date" name="due_date">
+        </label>
+      </div>
+      <div class="grid-2">
+        <label class="form-field">{% tr "Responsible (R)" %}
+          <select name="raci_responsible" multiple size="3">
+            {% for u in assignable_users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+          </select>
+        </label>
+        <label class="form-field">{% tr "Accountable (A)" %}
+          <select name="raci_accountable" multiple size="3">
+            {% for u in assignable_users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+      <button type="submit" class="primary">{% tr "Create Corrective Action" %}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>{% tr "Distribute Action Plan" %}</h3>
+    <form method="post" action="{% url 'workflows:distribute_plan' %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Plan Title" %}
+        <input type="text" name="title" required placeholder="Weekly Site Action Plan">
+      </label>
+      <label class="form-field">{% tr "Message" %}
+        <textarea name="message" rows="2"></textarea>
+      </label>
+      <label class="form-field">{% tr "Select Actions" %}
+        <select name="action_ids" multiple size="4" required>
+          {% for a in actions %}<option value="{{ a.id }}">{{ a.reference_number }} — {{ a.title|truncatechars:40 }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Select Recipients" %}
+        <select name="recipient_ids" multiple size="4" required>
+          {% for u in assignable_users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="secondary">{% tr "Distribute Action Plan" %}</button>
+    </form>
+    {% if distributions %}
+      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+      <h4>{% tr "Recent Distributions" %}</h4>
+      {% for d in distributions %}
+        <p class="small muted"><strong>{{ d.title }}</strong> — {{ d.created_at|date:"Y-m-d H:i" }} ({{ d.actions.count }} actions, {{ d.recipients.count }} recipients)</p>
+      {% endfor %}
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

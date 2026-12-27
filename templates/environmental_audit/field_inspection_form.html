@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "New Field Environmental Inspection" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "MOBILE-FIRST FIELD INSPECTION" %}</p>
+    <h1>{% tr "+ NEW FIELD ENVIRONMENTAL INSPECTION" %}</h1>
+    <p class="muted">{% tr "Step 1: Take the site photo first. Step 2: Enter the manual finding & corrective action. Step 3: Confirm inspection details and save or submit." %}</p>
+  </div>
+  <a href="{% url 'environmental_audit:index' %}" class="secondary">← {% tr "Back to Environmental Audits" %}</a>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="ncr-upload-form" style="max-width:900px;">
+  {% csrf_token %}
+
+  <!-- STEP 1: TAKE SITE PHOTO FIRST -->
+  <div class="card" style="border-inline-start:4px solid #013d7d;">
+    <p class="eyebrow" style="margin:0;">{% tr "STEP 1 OF 3 — CAPTURE EVIDENCE FIRST" %}</p>
+    <h2 style="margin:4px 0 6px;">{% tr "Take Site Photo or Choose from Gallery" %}</h2>
+    <p class="small muted" style="margin-top:0;">{% tr "Capture the observed environmental issue directly from your phone's rear camera before filling out the report. You can attach multiple photos and preview or remove them before submitting." %}</p>
+
+    <div class="camera-btn-row">
+      <label class="camera-capture-btn" style="min-height:54px;padding:14px 24px;font-size:15px;">
+        {% tr "TAKE SITE PHOTO" %}
+        <input type="file" name="camera_photos" accept="image/*" capture="environment" multiple data-ncr-photo-input="field-new-preview" hidden>
+      </label>
+      <label class="secondary camera-gallery-btn" style="min-height:54px;padding:14px 20px;font-size:14px;">
+        {% tr "Choose from Gallery" %}
+        <input type="file" name="gallery_photos" accept="image/*" multiple data-ncr-photo-input="field-new-preview" hidden>
+      </label>
+    </div>
+
+    <div id="field-new-preview" class="ncr-photo-preview-strip"></div>
+    <progress class="ncr-upload-progress" value="0" max="100" hidden></progress>
+    <label class="form-field" style="margin-top:10px;">{% tr "Photo Caption (optional)" %}
+      <input type="text" name="photo_caption" placeholder="e.g., Cracked bund wall south corner">
+    </label>
+  </div>
+
+  <!-- STEP 2: MANUAL FINDING & CORRECTIVE ACTION -->
+  <div class="card">
+    <p class="eyebrow" style="margin:0;">{% tr "STEP 2 OF 3 — MANUAL FINDING & ACTION" %}</p>
+    <h2 style="margin:4px 0 6px;">{% tr "Describe the Problem & Required Corrective Action" %}</h2>
+    <p class="small muted" style="margin-top:0;">{% tr "All descriptions and corrective actions are authored manually by the Auditor — never auto-filled by AI." %}</p>
+
+    <div class="grid-3">
+      <label class="form-field">{% tr "Finding Title" %}
+        <input type="text" name="finding_title" placeholder="Concise manual title...">
+      </label>
+      <label class="form-field">{% tr "Environmental Category" %}
+        <select name="environmental_aspect">
+          {% for val, label in categories %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Severity / Priority (Manual)" %}
+        <select name="severity">
+          {% for val, label in severities %}<option value="{{ val }}" {% if val == 'MAJOR' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Exact Location" %}
+        <input type="text" name="exact_location" placeholder="Exact point where the photo was taken...">
+      </label>
+      <label class="form-field">{% tr "Applicable Requirement / Standard / Procedure" %}
+        <input type="text" name="applicable_requirement" placeholder="e.g., ISO 14001 clause / HSE-P-XX">
+      </label>
+    </div>
+    <label class="form-field">{% tr "Description of Observed Condition (Manual)" %}
+      <textarea name="observed_condition" rows="2" placeholder="Describe exactly what you physically observed on site..."></textarea>
+    </label>
+    <label class="form-field">{% tr "Description of Non-Conformity (Manual)" %}
+      <textarea name="description" rows="2" placeholder="State why the observed condition is non-compliant (required if adding a photo/finding now)..."></textarea>
+    </label>
+    <label class="form-field">{% tr "Root Causes (Form F-HSE-0003)" %}
+      <div class="actions-row" style="flex-wrap:wrap;gap:12px;">
+        {% for val, label in root_cause_choices %}
+          <label class="small" style="display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" name="root_causes" value="{{ val }}"> {{ label }}</label>
+        {% endfor %}
+        <input type="text" name="root_cause_other" placeholder="Other (specify)..." style="max-width:220px;">
+      </div>
+    </label>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Immediate Action Taken (if applicable)" %}
+        <textarea name="immediate_action_taken" rows="2"></textarea>
+      </label>
+      <label class="form-field">{% tr "Required Corrective Action (Manual)" %}
+        <textarea name="required_corrective_action" rows="2" placeholder="Define the exact corrective/preventive action required..."></textarea>
+      </label>
+    </div>
+    <div class="grid-3">
+      <label class="form-field">{% tr "Responsible Department" %}
+        <input type="text" name="responsible_department">
+      </label>
+      <label class="form-field">{% tr "Responsible Person / Action Owner" %}
+        <select name="responsible_user">
+          <option value="">— Select Owner —</option>
+          {% for u in users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Target Completion Date" %}
+        <input type="date" name="due_date">
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Accountable Reviewer" %}
+        <select name="accountable_reviewer">
+          <option value="">—</option>
+          {% for u in users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Concerned Parties (Notify)" %}
+        <select name="concerned_parties" multiple size="3">
+          {% for u in users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="form-field">{% tr "Additional Auditor Comments" %}
+      <textarea name="auditor_comments" rows="2"></textarea>
+    </label>
+  </div>
+
+  <!-- STEP 3: INSPECTION DETAILS -->
+  <div class="card">
+    <p class="eyebrow" style="margin:0;">{% tr "STEP 3 OF 3 — INSPECTION DETAILS" %}</p>
+    <h2 style="margin:4px 0 6px;">{% tr "Inspection Metadata & Site Context" %}</h2>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Inspection Title" %}
+        <input type="text" name="title" required placeholder="e.g., North Sector Waste & Chemical Store Inspection">
+      </label>
+      <label class="form-field">{% tr "Inspection Type" %}
+        <select name="inspection_type">
+          {% for val, label in inspection_types %}
+            <option value="{{ val }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Inspection Date" %}<input type="date" name="inspection_date" value="{{ default_date }}" required></label>
+      <label class="form-field">{% tr "Inspection Time" %}<input type="time" name="inspection_time" value="{{ default_time }}"></label>
+    </div>
+    <div class="grid-3">
+      <label class="form-field">{% tr "Project / Site" %}<input type="text" name="project_site" placeholder="e.g., HSR Green Line, Project #561"></label>
+      <label class="form-field">{% tr "Station / Facility" %}<input type="text" name="station_facility" placeholder="e.g., Ahmed Omar Hashem Station"></label>
+      <label class="form-field">{% tr "Work Area / Location" %}<input type="text" name="audit_location" required placeholder="e.g., Laydown Yard B"></label>
+    </div>
+    <div class="grid-3">
+      <label class="form-field">{% tr "Auditor Name (Authenticated)" %}
+        <input type="text" value="{{ request.user.full_name }} ({{ request.user.get_role_display }})" readonly disabled>
+      </label>
+      <label class="form-field">{% tr "Auditee / Contractor" %}<input type="text" name="auditee_contractor"></label>
+      <label class="form-field">{% tr "Department" %}<input type="text" name="department"></label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Optional Checklist Template" %}
+        <select name="template">
+          <option value="">— Free-form Field NCR (No Checklist) —</option>
+          {% for t in templates %}<option value="{{ t.id }}">{{ t.title }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Assigned HSE Manager / Reviewer" %}
+        <select name="reviewer">
+          <option value="">— All Active HSE Managers —</option>
+          {% for u in users %}{% if u.is_hse_manager %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endif %}{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="form-field">{% tr "General Inspection Notes" %}<textarea name="summary_notes" rows="2"></textarea></label>
+
+    <div class="actions-row" style="margin-top:14px;flex-wrap:wrap;gap:10px;">
+      <button type="submit" name="submit_action" value="draft" class="secondary" style="min-height:48px;padding:12px 20px;font-size:14.5px;">{% tr "Save Draft & Add More Findings" %}</button>
+      <button type="submit" name="submit_action" value="submit" class="primary" style="min-height:48px;padding:12px 24px;font-size:15px;">{% tr "Save & Submit NCR Report Now" %}</button>
+    </div>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{{ action.reference_number }} — {% tr "Corrective Action" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{{ action.get_source_module_display }} · {{ action.reference_number }}</p>
+    <h1>{{ action.title }}</h1>
+    <p class="muted">
+      <span class="badge {% if action.status == 'VERIFIED_CLOSED' %}badge-active{% elif action.status == 'RETURNED' %}badge-suspended{% else %}badge-pending{% endif %}">{{ action.get_status_display }}</span>
+      · {% tr "Priority" %}: <strong>{{ action.get_priority_display }}</strong>
+      {% if action.due_date %}· {% tr "Due Date" %}: <strong>{{ action.due_date|date:"Y-m-d" }}</strong>{% endif %}
+      {% if action.is_overdue %} <span class="badge badge-suspended">OVERDUE</span>{% endif %}
+    </p>
+    {% if action.simops_record %}
+      <p class="small"><strong>{% tr "Linked SIMOPS Record" %}:</strong> <a href="{% url 'simops:detail' pk=action.simops_record.id %}">{{ action.simops_record.reference_number }} — {{ action.simops_record.title }}</a>{% if action.simops_activity %} · Activity: {{ action.simops_activity.activity_title }}{% endif %}</p>
+    {% endif %}
+  </div>
+  <a href="{% url 'workflows:action_list' %}" class="secondary">← {% tr "Back to Actions" %}</a>
+</div>
+
+{% if action.is_completed_pending_verification %}
+<div class="callout warn">
+  <strong>{% tr "ACTION COMPLETED BY RESPONSIBLE PERSON — PENDING HSE VERIFICATION" %}:</strong>
+  {% tr "This action has NOT been verified or closed yet. Authorized HSE personnel must inspect the completion evidence and verify closure." %}
+</div>
+{% elif action.is_verified_closed %}
+<div class="callout info">
+  <strong>{% tr "ACTION VERIFIED AND CLOSED BY AUTHORIZED HSE PERSONNEL" %}:</strong>
+  {{ action.verified_by.full_name|default:"HSE" }} ({{ action.verified_at|date:"Y-m-d H:i" }})
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Action Details" %}</h3>
+    <p class="small">{{ action.description|default:"No detailed description recorded."|linebreaksbr }}</p>
+    <p class="small muted"><strong>{% tr "Created By" %}:</strong> {{ action.created_by.full_name }} ({{ action.created_at|date:"Y-m-d H:i" }})</p>
+    {% if action.completion_notes %}
+      <hr style="border:0;border-top:1px solid var(--line);margin:12px 0;">
+      <p class="small"><strong>{% tr "Progress Notes" %}:</strong><br>{{ action.completion_notes|linebreaksbr }}</p>
+    {% endif %}
+    {% if action.verified_by %}
+      <div class="callout info" style="margin-top:12px;">
+        <strong>{% tr "Verified Closed By" %}:</strong> {{ action.verified_by.full_name }} ({{ action.verified_at|date:"Y-m-d H:i" }})<br>
+        {{ action.verification_notes }}
+      </div>
+    {% endif %}
+
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+    <h4>{% tr "Update Progress" %}</h4>
+    <form method="post" action="{% url 'workflows:action_status' pk=action.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "New Status" %}
+        <select name="status">
+          {% for val, label in allowed_statuses %}
+            <option value="{{ val }}" {% if action.status == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Notes" %}
+        <textarea name="notes" rows="2" placeholder="Progress update or evidence summary..."></textarea>
+      </label>
+      <button type="submit" class="primary">{% tr "Update Status" %}</button>
+    </form>
+
+    {% if request.user.is_hse_staff and action.status != 'VERIFIED_CLOSED' %}
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+    <h4>{% tr "Verify & Close Action" %}</h4>
+    <form method="post" action="{% url 'workflows:action_verify_close' pk=action.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Verification Notes" %}
+        <textarea name="verification_notes" rows="2" placeholder="Field verification remarks..."></textarea>
+      </label>
+      <button type="submit" class="secondary">{% tr "Verify & Close" %}</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>{% tr "RACI Assignments" %}</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% tr "User" %}</th><th>{% tr "Account Role" %}</th><th>{% tr "RACI" %}</th></tr></thead>
+        <tbody>
+          {% for p in participants %}
+          <tr>
+            <td>{{ p.user.full_name }}</td>
+            <td class="small">{{ p.user.get_role_display }}</td>
+            <td><span class="badge">{{ p.get_raci_role_display }}</span></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="muted">{% tr "No participants assigned." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if request.user.is_hse_staff %}
+    <form method="post" action="{% url 'workflows:action_participant' pk=action.id %}" style="margin-top:12px;">
+      {% csrf_token %}
+      <div class="grid-2">
+        <label class="form-field">{% tr "User" %}
+          <select name="user_id" required>
+            {% for u in assignable_users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+          </select>
+        </label>
+        <label class="form-field">{% tr "RACI Role" %}
+          <select name="raci_role">
+            {% for val, label in raci_roles %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+      <button type="submit" class="secondary">{% tr "Add Participant" %}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Comments & Replies" %}</h3>
+    {% for c in comments %}
+      <p class="small"><strong>{{ c.author.full_name }}</strong> <span class="muted">({{ c.created_at|date:"Y-m-d H:i" }})</span>: {{ c.body }}</p>
+    {% empty %}
+      <p class="small muted">{% tr "No comments recorded yet." %}</p>
+    {% endfor %}
+    <form method="post" action="{% url 'workflows:action_comment' pk=action.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Add Comment" %}
+        <textarea name="body" rows="2" required></textarea>
+      </label>
+      <button type="submit" class="secondary">{% tr "Post Comment" %}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>{% tr "Private Evidence Attachments" %}</h3>
+    {% for att in attachments %}
+      <p class="small">
+        <a href="{% url 'workflows:download_attachment' attachment_id=att.id %}"><strong>{{ att.original_filename }}</strong></a>
+        {% if att.caption %} — {{ att.caption }}{% endif %}
+        <br><span class="muted">SHA-256: <code>{{ att.sha256|slice:":16" }}…</code> · {{ att.uploaded_by.full_name }}</span>
+      </p>
+    {% empty %}
+      <p class="small muted">{% tr "No attachments uploaded." %}</p>
+    {% endfor %}
+    <form method="post" action="{% url 'workflows:action_attachment' pk=action.id %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Evidence File" %}
+        <input type="file" name="file" required>
+      </label>
+      <label class="form-field">{% tr "Caption" %}
+        <input type="text" name="caption">
+      </label>
+      <button type="submit" class="secondary">{% tr "Upload Evidence" %}</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h3>{% tr "Activity Timeline" %}</h3>
+  {% for ev in timeline %}
+    <p class="small muted">{{ ev.created_at|date:"Y-m-d H:i" }} — <strong>{{ ev.event_type }}</strong>: {{ ev.summary }}</p>
+  {% empty %}
+    <p class="small muted">{% tr "No timeline entries yet." %}</p>
+  {% endfor %}
+</div>
+
+{% include "notifications/partials/email_history_card.html" %}
+{% endblock %}

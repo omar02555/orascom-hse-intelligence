@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% if record %}{% tr "Edit Chemical" %}{% else %}{% tr "Register Chemical" %}{% endif %} — {% tr "Chemical Safety" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "CHEMICAL SAFETY" %}</p>
+    <h1>{% if record %}{% tr "Edit Chemical" %}: {{ record.reference_number }}{% else %}{% tr "Register Chemical" %}{% endif %}</h1>
+    <p class="muted">{% tr "Enter hazard details solely from uploaded and verified Safety Data Sheets (SDS). Do not fabricate chemical properties or limits." %}</p>
+  </div>
+  <a href="{% url 'chemical_safety:index' %}" class="secondary">← {% tr "Back to Chemical Safety" %}</a>
+</div>
+
+<div class="card">
+  <form method="post">
+    {% csrf_token %}
+    <div class="grid-3">
+      <label class="form-field">{% tr "Chemical Name" %}<input type="text" name="chemical_name" required value="{{ record.chemical_name|default:'' }}"></label>
+      <label class="form-field">{% tr "Trade Name" %}<input type="text" name="trade_name" value="{{ record.trade_name|default:'' }}"></label>
+      <label class="form-field">{% tr "Manufacturer / Supplier" %}<input type="text" name="manufacturer_supplier" value="{{ record.manufacturer_supplier|default:'' }}"></label>
+    </div>
+    <div class="grid-3">
+      <label class="form-field">{% tr "CAS Number" %}<input type="text" name="cas_number" value="{{ record.cas_number|default:'' }}"></label>
+      <label class="form-field">{% tr "Chemical Identifier" %}<input type="text" name="chemical_identifier" value="{{ record.chemical_identifier|default:'' }}"></label>
+      <label class="form-field">{% tr "Physical State" %}
+        <select name="physical_state">
+          {% for val, label in physical_states %}
+            <option value="{{ val }}" {% if record and record.physical_state == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="grid-3">
+      <label class="form-field">{% tr "Storage Location" %}<input type="text" name="storage_location" value="{{ record.storage_location|default:'' }}"></label>
+      <label class="form-field">{% tr "Department / Work Area" %}<input type="text" name="department_area" value="{{ record.department_area|default:'' }}"></label>
+      <div class="grid-2">
+        <label class="form-field">{% tr "Quantity" %}<input type="number" step="0.01" name="quantity" value="{{ record.quantity|default:'' }}"></label>
+        <label class="form-field">{% tr "Unit" %}<input type="text" name="unit" placeholder="L / kg / cyl" value="{{ record.unit|default:'' }}"></label>
+      </div>
+    </div>
+    <label class="form-field">{% tr "Storage Conditions" %}<textarea name="storage_conditions" rows="2">{{ record.storage_conditions|default:'' }}</textarea></label>
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0;">
+    <h3>{% tr "GHS Hazard Information (From Verified SDS Only)" %}</h3>
+    <div class="grid-2">
+      <label class="form-field">{% tr "GHS Hazard Classification" %}<textarea name="ghs_classification" rows="2">{{ record.ghs_classification|default:'' }}</textarea></label>
+      <label class="form-field">{% tr "GHS Pictograms" %}<input type="text" name="ghs_pictograms" value="{{ record.ghs_pictograms|default:'' }}"></label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Hazard Statements (H-codes)" %}<textarea name="hazard_statements" rows="2">{{ record.hazard_statements|default:'' }}</textarea></label>
+      <label class="form-field">{% tr "Precautionary Statements (P-codes)" %}<textarea name="precautionary_statements" rows="2">{{ record.precautionary_statements|default:'' }}</textarea></label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Main Exposure Routes" %}<input type="text" name="exposure_routes" value="{{ record.exposure_routes|default:'' }}"></label>
+      <label class="form-field">{% tr "Required PPE" %}<input type="text" name="required_ppe" value="{{ record.required_ppe|default:'' }}"></label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Control Measures" %}<textarea name="control_measures" rows="2">{{ record.control_measures|default:'' }}</textarea></label>
+      <label class="form-field">{% tr "Emergency Response" %}<textarea name="emergency_response" rows="2">{{ record.emergency_response|default:'' }}</textarea></label>
+    </div>
+    <button type="submit" class="primary">{% tr "Save Chemical Record" %}</button>
+  </form>
+</div>
+{% endblock %}

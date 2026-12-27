@@ -77,6 +77,19 @@
   <div class="metric"><span>{% tr "Active Controlled Revisions" %}</span><strong>{{ active_procedures }}</strong></div>
 </div>
 
+{% if integrated_kpis %}
+<div class="card" style="margin-top:16px;">
+  <h3 style="margin-top:0;">{% tr "Integrated HSE Modules" %}</h3>
+  <div class="metrics" style="margin-bottom:0;">
+    <a href="{% url 'simops:index' %}" class="metric metric-link"><span>{% tr "SIMOPS Active / Conflicts" %}</span><strong>{{ integrated_kpis.simops_active }} / {{ integrated_kpis.simops_open_conflicts }}</strong></a>
+    <a href="{% url 'ptw:index' %}" class="metric metric-link"><span>{% tr "PTW Active / Pending" %}</span><strong>{{ integrated_kpis.ptw_active }} / {{ integrated_kpis.ptw_pending }}</strong></a>
+    <a href="{% url 'environmental_audit:index' %}" class="metric metric-link"><span>{% tr "Env Audits / Open Findings" %}</span><strong>{{ integrated_kpis.env_audits_total }} / {{ integrated_kpis.env_open_findings }}</strong></a>
+    <a href="{% url 'chemical_safety:index' %}" class="metric metric-link"><span>{% tr "Chemicals / Missing SDS" %}</span><strong>{{ integrated_kpis.chemicals_total }} / {{ integrated_kpis.chemicals_missing_sds }}</strong></a>
+    <a href="{% url 'workflows:action_list' %}" class="metric metric-link"><span>{% tr "Open Corrective Actions (RACI)" %}</span><strong>{{ integrated_kpis.capa_open }}</strong></a>
+  </div>
+</div>
+{% endif %}
+
 <div id="manager-charts-root" data-charts-url="{% url 'analytics:charts_data' %}{% if charts_query_string %}?{{ charts_query_string }}{% endif %}" class="grid-2">
   <div class="card"><h3>{% tr "1. Engineer Activity Comparison" %}</h3><div style="height:220px;"><canvas id="chart-engineer-comparison"></canvas></div></div>
   <div class="card"><h3>{% tr "2. Engineer Activity Timeline" %}</h3><div style="height:220px;"><canvas id="chart-activity-timeline"></canvas></div></div>

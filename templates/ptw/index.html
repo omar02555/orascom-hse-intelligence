@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Permit to Work (PTW)" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "WORK AUTHORIZATION & CONTROL" %}</p>
+    <h1>{% tr "Permit to Work (PTW)" %}</h1>
+    <p class="muted">{% tr "Electronic permit preparation, review, authorization, validity tracking, suspension, and closure." %}</p>
+  </div>
+  <div class="actions-row">
+    {% if request.user.is_hse_manager %}
+      <a href="{% url 'ptw:types' %}" class="secondary">{% tr "Permit Types" %}</a>
+    {% endif %}
+    <a href="{% url 'ptw:export_excel' %}" class="secondary">{% tr "Export Excel" %}</a>
+    <a href="{% url 'ptw:export_pdf' %}" class="secondary">{% tr "Export PDF" %}</a>
+    <a href="{% url 'ptw:create' %}" class="primary">{% tr "+ New Permit" %}</a>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-label">{% tr "Total Permits" %}</div><div class="kpi-value">{{ kpis.total }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Draft" %}</div><div class="kpi-value">{{ kpis.draft }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Pending Review" %}</div><div class="kpi-value">{{ kpis.pending_review }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Approved" %}</div><div class="kpi-value">{{ kpis.approved }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Active" %}</div><div class="kpi-value">{{ kpis.active }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Suspended" %}</div><div class="kpi-value">{{ kpis.suspended }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Expiring (24h)" %}</div><div class="kpi-value">{{ kpis.expiring }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Closed" %}</div><div class="kpi-value">{{ kpis.closed }}</div></div>
+</div>
+
+<div class="card">
+  <form method="get" class="filter-bar">
+    <label class="form-field">{% tr "Search" %}
+      <input type="search" name="q" value="{{ query }}" placeholder="Ref, location, description...">
+    </label>
+    <label class="form-field">{% tr "Permit Type" %}
+      <select name="permit_type">
+        <option value="">{% tr "All Types" %}</option>
+        {% for pt in permit_types %}<option value="{{ pt.id }}" {% if type_filter == pt.id|stringformat:"s" %}selected{% endif %}>{{ pt.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="form-field">{% tr "Status" %}
+      <select name="status">
+        <option value="">{% tr "All Statuses" %}</option>
+        {% for val, label in statuses %}<option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="secondary">{% tr "Filter" %}</button>
+  </form>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{% tr "Reference" %}</th><th>{% tr "Type" %}</th><th>{% tr "Location" %}</th><th>{% tr "Window" %}</th><th>{% tr "SIMOPS" %}</th><th>{% tr "Status" %}</th></tr></thead>
+      <tbody>
+        {% for p in permits %}
+        <tr>
+          <td><a href="{% url 'ptw:detail' pk=p.id %}"><strong>{{ p.reference_number }}</strong></a></td>
+          <td class="small">{{ p.permit_type.name }}</td>
+          <td class="small">{{ p.location }}</td>
+          <td class="small muted">{{ p.work_start|date:"Y-m-d H:i" }} → {{ p.work_end|date:"Y-m-d H:i" }}</td>
+          <td class="small">{% if p.related_simops %}<a href="{% url 'simops:detail' pk=p.related_simops.id %}">{{ p.related_simops.reference_number }}</a>{% else %}—{% endif %}</td>
+          <td><span class="badge {% if p.status == 'ACTIVE' or p.status == 'APPROVED' %}badge-active{% elif p.status == 'SUSPENDED' or p.status == 'EXPIRED' or p.status == 'REJECTED' %}badge-suspended{% else %}badge-pending{% endif %}">{{ p.get_status_display }}</span></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="muted">{% tr "No permits found." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

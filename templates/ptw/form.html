@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% if permit %}{% tr "Edit Permit" %}{% else %}{% tr "New Permit" %}{% endif %} — {% tr "Permit to Work (PTW)" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "PERMIT TO WORK" %}</p>
+    <h1>{% if permit %}{% tr "Edit Permit" %}: {{ permit.reference_number }}{% else %}{% tr "Create Permit to Work" %}{% endif %}</h1>
+  </div>
+  <a href="{% url 'ptw:index' %}" class="secondary">← {% tr "Back to PTW" %}</a>
+</div>
+
+<div class="card">
+  <form method="post">
+    {% csrf_token %}
+    <div class="grid-3">
+      <label class="form-field">{% tr "Permit Type" %}
+        <select name="permit_type" required>
+          {% for pt in permit_types %}<option value="{{ pt.id }}" {% if permit and permit.permit_type_id == pt.id %}selected{% endif %}>{{ pt.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Location" %}<input type="text" name="location" required value="{{ permit.location|default:'' }}"></label>
+      <label class="form-field">{% tr "Work Area" %}<input type="text" name="work_area" value="{{ permit.work_area|default:'' }}"></label>
+    </div>
+    <label class="form-field">{% tr "Work Description" %}<textarea name="work_description" rows="2" required>{{ permit.work_description|default:'' }}</textarea></label>
+    <div class="grid-3">
+      <label class="form-field">{% tr "Work Start" %}<input type="datetime-local" name="work_start" required value="{{ permit.work_start|date:'Y-m-d\TH:i' }}"></label>
+      <label class="form-field">{% tr "Work End" %}<input type="datetime-local" name="work_end" required value="{{ permit.work_end|date:'Y-m-d\TH:i' }}"></label>
+      <label class="form-field">{% tr "Department / Contractor" %}<input type="text" name="performing_department" value="{{ permit.performing_department|default:'' }}"></label>
+    </div>
+    <div class="grid-3">
+      <label class="form-field">{% tr "Performing Authority" %}
+        <select name="performing_authority">
+          {% for u in users %}<option value="{{ u.id }}" {% if permit and permit.performing_authority_id == u.id %}selected{% elif not permit and u.id == request.user.id %}selected{% endif %}>{{ u.full_name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Accepting Authority" %}<input type="text" name="accepting_authority" value="{{ permit.accepting_authority|default:'' }}"></label>
+      <label class="form-field">{% tr "HSE Reviewer" %}
+        <select name="hse_reviewer">
+          <option value="">—</option>
+          {% for u in users %}<option value="{{ u.id }}" {% if permit and permit.hse_reviewer_id == u.id %}selected{% endif %}>{{ u.full_name }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Identified Hazards" %}<textarea name="hazards_identified" rows="2">{{ permit.hazards_identified|default:'' }}</textarea></label>
+      <label class="form-field">{% tr "Required Precautions" %}<textarea name="required_precautions" rows="2">{{ permit.required_precautions|default:'' }}</textarea></label>
+    </div>
+    <div class="grid-3">
+      <label class="form-field">{% tr "Isolation Requirements" %}<input type="text" name="isolation_requirements" value="{{ permit.isolation_requirements|default:'' }}"></label>
+      <label class="form-field">{% tr "LOTO Reference" %}<input type="text" name="loto_reference" value="{{ permit.loto_reference|default:'' }}"></label>
+      <label class="form-field">{% tr "Required PPE" %}<input type="text" name="required_ppe" value="{{ permit.required_ppe|default:'' }}"></label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Gas Test Record" %}<textarea name="gas_test_record" rows="2">{{ permit.gas_test_record|default:'' }}</textarea></label>
+      <label class="form-field">{% tr "Emergency Arrangements" %}<textarea name="emergency_arrangements" rows="2">{{ permit.emergency_arrangements|default:'' }}</textarea></label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field"><input type="checkbox" name="toolbox_talk_confirmed" {% if permit.toolbox_talk_confirmed %}checked{% endif %}> {% tr "Toolbox Talk Completed & Confirmed" %}</label>
+      <label class="form-field"><input type="checkbox" name="competency_confirmed" {% if permit.competency_confirmed %}checked{% endif %}> {% tr "Personnel Competency Confirmed" %}</label>
+    </div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+    <div class="grid-2">
+      <label class="form-field">{% tr "Linked SIMOPS Record" %}
+        <select name="related_simops">
+          <option value="">—</option>
+          {% for s in simops_records %}<option value="{{ s.id }}" {% if permit and permit.related_simops_id == s.id %}selected{% endif %}>{{ s.reference_number }} — {{ s.title }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Related Chemicals" %}
+        <select name="related_chemicals" multiple size="3">
+          {% for c in chemicals %}<option value="{{ c.id }}">{{ c.reference_number }} — {{ c.chemical_name }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <button type="submit" class="primary">{% tr "Save Permit" %}</button>
+  </form>
+</div>
+{% endblock %}

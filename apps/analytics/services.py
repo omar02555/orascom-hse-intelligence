@@ -229,3 +229,36 @@ def compute_ten_charts_payload(params=None) -> dict:
             "values": cumulative,
         },
     }
+
+
+def compute_integrated_modules_kpis() -> dict:
+    """Real-database KPI summary cards for the 4 new modules and shared workflows."""
+    from apps.chemical_safety.models import ChemicalRecord
+    from apps.environmental_audit.models import EnvironmentalAudit, EnvironmentalFinding
+    from apps.ptw.models import PermitToWork
+    from apps.simops.models import SimopsInterfaceConflict, SimopsRecord
+    from apps.workflows.models import CorrectiveActionItem
+
+    all_chems = list(ChemicalRecord.objects.prefetch_related("sds_documents").all())
+    return {
+        "simops_active": SimopsRecord.objects.filter(status=SimopsRecord.Status.ACTIVE).count(),
+        "simops_open_conflicts": SimopsInterfaceConflict.objects.filter(
+            review_status__in=["OPEN", "ESCALATED"]
+        ).count(),
+        "ptw_active": PermitToWork.objects.filter(status=PermitToWork.Status.ACTIVE).count(),
+        "ptw_pending": PermitToWork.objects.filter(
+            status__in=["SUBMITTED", "TECHNICAL_REVIEW", "HSE_REVIEW"]
+        ).count(),
+        "env_audits_total": EnvironmentalAudit.objects.count(),
+        "env_open_findings": EnvironmentalFinding.objects.exclude(
+            status=EnvironmentalFinding.Status.VERIFIED_CLOSED
+        ).count(),
+        "chemicals_total": len(all_chems),
+        "chemicals_missing_sds": sum(1 for c in all_chems if not c.has_current_sds),
+        "capa_open": CorrectiveActionItem.objects.exclude(
+            status__in=[
+                CorrectiveActionItem.Status.VERIFIED_CLOSED,
+                CorrectiveActionItem.Status.CANCELLED,
+            ]
+        ).count(),
+    }

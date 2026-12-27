@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "New Environmental Audit" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "ENVIRONMENTAL AUDIT" %}</p>
+    <h1>{% tr "Schedule / Start Environmental Audit" %}</h1>
+  </div>
+  <a href="{% url 'environmental_audit:index' %}" class="secondary">← {% tr "Back to Audits" %}</a>
+</div>
+
+<div class="card" style="max-width:720px;">
+  <form method="post">
+    {% csrf_token %}
+    <label class="form-field">{% tr "Audit Title" %}<input type="text" name="title" required></label>
+    <label class="form-field">{% tr "Checklist Template" %}
+      <select name="template" required>
+        {% for t in templates %}<option value="{{ t.id }}">{{ t.title }}</option>{% endfor %}
+      </select>
+    </label>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Audit Location" %}<input type="text" name="audit_location" required></label>
+      <label class="form-field">{% tr "Department" %}<input type="text" name="department"></label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Scheduled Date" %}<input type="date" name="scheduled_date"></label>
+      <label class="form-field">{% tr "Reviewer" %}
+        <select name="reviewer">
+          <option value="">—</option>
+          {% for u in users %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="form-field">{% tr "Notes" %}<textarea name="summary_notes" rows="2"></textarea></label>
+    <button type="submit" class="primary">{% tr "Create Audit" %}</button>
+  </form>
+</div>
+{% endblock %}

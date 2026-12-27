@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Site Engineer Workspace" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "SITE ENGINEER WORKSPACE" %} · {{ active_project.name }}</p>
+    <h1>{% tr "Welcome" %}, {{ request.user.full_name }}</h1>
+    <p class="muted">{% tr "You have scoped access strictly to observations and corrective actions shared with or assigned to you." %}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'workflows:action_list' %}" class="primary">{% tr "My Assigned Actions" %}</a>
+    <a href="{% url 'workflows:shared_observations' %}" class="secondary">{% tr "Shared Observations" %}</a>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <a href="{% url 'workflows:action_list' %}" class="kpi-card kpi-link">
+    <div class="kpi-label">{% tr "Open Assigned Actions" %}</div>
+    <div class="kpi-value">{{ open_actions_count }}</div>
+  </a>
+  <a href="{% url 'workflows:shared_observations' %}" class="kpi-card kpi-link">
+    <div class="kpi-label">{% tr "Shared Observations" %}</div>
+    <div class="kpi-value">{{ shared_observations_count }}</div>
+  </a>
+  <a href="{% url 'notifications:list' %}" class="kpi-card kpi-link">
+    <div class="kpi-label">{% tr "Unread Notifications" %}</div>
+    <div class="kpi-value">{{ nav_unread_notifications|default:0 }}</div>
+  </a>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-head">
+      <h3>{% tr "Assigned Corrective Actions" %}</h3>
+      <a href="{% url 'workflows:action_list' %}" class="small">{% tr "View All" %} →</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% tr "Reference" %}</th><th>{% tr "Title" %}</th><th>{% tr "Status" %}</th><th>{% tr "Due Date" %}</th></tr></thead>
+        <tbody>
+          {% for action in assigned_actions %}
+          <tr>
+            <td><a href="{% url 'workflows:action_detail' pk=action.id %}"><strong>{{ action.reference_number }}</strong></a></td>
+            <td>{{ action.title }}</td>
+            <td><span class="badge">{{ action.get_status_display }}</span></td>
+            <td>{{ action.due_date|date:"Y-m-d"|default:"—" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="muted">{% tr "No corrective actions are currently assigned to you." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h3>{% tr "Shared Observations" %}</h3>
+      <a href="{% url 'workflows:shared_observations' %}" class="small">{% tr "View All" %} →</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% tr "Observation" %}</th><th>{% tr "Shared By" %}</th><th>{% tr "Shared At" %}</th></tr></thead>
+        <tbody>
+          {% for sp in shared_observations %}
+          <tr>
+            <td><a href="{% url 'observations:detail' pk=sp.share.activity_id %}"><strong>{{ sp.share.activity.title|truncatechars:42 }}</strong></a></td>
+            <td>{{ sp.share.shared_by.full_name }}</td>
+            <td>{{ sp.share.created_at|date:"Y-m-d H:i" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="muted">{% tr "No observations have been shared with you yet." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

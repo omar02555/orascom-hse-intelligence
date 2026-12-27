@@ -49,6 +49,12 @@ def role_navigation_context(request):
             {"label": "Quick Photo Scan", "url_name": "observations:quick_scan", "prefix": "/observations/quick-scan/"},
             {"label": "AI Safety Analysis", "url_name": "observations:workspace", "prefix": "/observations/"},
             {"label": "Near Miss Reports", "url_name": "near_miss:index", "prefix": "/near-miss/"},
+            {"label": "SIMOPS", "url_name": "simops:index", "prefix": "/simops/"},
+            {"label": "Permit to Work (PTW)", "url_name": "ptw:index", "prefix": "/ptw/"},
+            {"label": "Environmental Audit Checklist", "url_name": "environmental_audit:index", "prefix": "/environmental-audit/"},
+            {"label": "Chemical Safety", "url_name": "chemical_safety:index", "prefix": "/chemical-safety/"},
+            {"label": "Corrective Actions (RACI)", "url_name": "workflows:action_list", "prefix": "/workflows/actions/"},
+            {"label": "Shared Observations", "url_name": "workflows:shared_observations", "prefix": "/workflows/shared-observations/"},
             {"label": "Standards & Procedures", "url_name": "company_procedures:library", "prefix": "/procedures/"},
             {"label": "Risk Assessment", "url_name": "risk_assessment:index", "prefix": "/risk-assessment/"},
             {"label": "HAZID", "url_name": "hazid:index", "prefix": "/hazid/"},
@@ -56,6 +62,15 @@ def role_navigation_context(request):
             {"label": "System Settings", "url_name": "audit:list", "prefix": "/audit/"},
         ]
         role_label = translate_text("HSE MANAGER", lang)
+    elif getattr(user, "is_site_engineer", False):
+        raw_nav = [
+            {"label": "My Dashboard", "url_name": "engineer:dashboard", "prefix": "/engineer/dashboard/"},
+            {"label": "My Assigned Actions", "url_name": "workflows:action_list", "prefix": "/workflows/actions/"},
+            {"label": "Shared Observations", "url_name": "workflows:shared_observations", "prefix": "/workflows/shared-observations/"},
+            {"label": "Notifications", "url_name": "notifications:list", "prefix": "/notifications/"},
+            {"label": "My Profile", "url_name": "profiles:my_profile", "prefix": "/profiles/me/"},
+        ]
+        role_label = translate_text("SITE ENGINEER", lang)
     else:
         raw_nav = [
             {"label": "My Dashboard", "url_name": "engineer:dashboard", "prefix": "/engineer/dashboard/"},
@@ -64,6 +79,12 @@ def role_navigation_context(request):
             {"label": "New Photo Analysis", "url_name": "observations:workspace", "prefix": "/observations/"},
             {"label": "Report Near Miss", "url_name": "near_miss:index", "prefix": "/near-miss/"},
             {"label": "Before / After Analysis", "url_name": "observations:before_after", "prefix": "/observations/before-after/"},
+            {"label": "SIMOPS", "url_name": "simops:index", "prefix": "/simops/"},
+            {"label": "Permit to Work (PTW)", "url_name": "ptw:index", "prefix": "/ptw/"},
+            {"label": "Environmental Audit Checklist", "url_name": "environmental_audit:index", "prefix": "/environmental-audit/"},
+            {"label": "Chemical Safety", "url_name": "chemical_safety:index", "prefix": "/chemical-safety/"},
+            {"label": "Corrective Actions (RACI)", "url_name": "workflows:action_list", "prefix": "/workflows/actions/"},
+            {"label": "Shared Observations", "url_name": "workflows:shared_observations", "prefix": "/workflows/shared-observations/"},
             {"label": "My Activity History", "url_name": "activity_history:engineer_mine", "prefix": "/history/mine/"},
             {"label": "Risk Assessment", "url_name": "risk_assessment:index", "prefix": "/risk-assessment/"},
             {"label": "HAZID", "url_name": "hazid:index", "prefix": "/hazid/"},
@@ -77,6 +98,13 @@ def role_navigation_context(request):
         for item in raw_nav
     ]
 
+    try:
+        from apps.notifications.models import Notification
+
+        unread_count = Notification.objects.filter(recipient=user, is_read=False).count()
+    except Exception:
+        unread_count = 0
+
     return {
         "nav_items": nav_items,
         "role_label": role_label,
@@ -86,4 +114,5 @@ def role_navigation_context(request):
         "text_dir": "rtl" if is_rtl else "ltr",
         "active_project": active_project,
         "station_sectors": localized_sectors,
+        "nav_unread_notifications": unread_count,
     }

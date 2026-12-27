@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{{ record.reference_number }} — {% tr "SIMOPS" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "SIMOPS" %} · {{ record.reference_number }}</p>
+    <h1>{{ record.title }}</h1>
+    <p class="muted">{{ record.site_station }} · {{ record.work_area }} · <span class="badge {% if record.status == 'ACTIVE' or record.status == 'APPROVED' %}badge-active{% elif record.status == 'SUSPENDED' or record.status == 'REJECTED' %}badge-suspended{% else %}badge-pending{% endif %}">{{ record.get_status_display }}</span></p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'simops:edit' pk=record.id %}" class="secondary">{% tr "Edit" %}</a>
+    <form method="post" action="{% url 'simops:detect_conflicts' pk=record.id %}">
+      {% csrf_token %}
+      <button type="submit" class="secondary">{% tr "Run Overlap Check" %}</button>
+    </form>
+    <a href="{% url 'simops:index' %}" class="secondary">← {% tr "Back to SIMOPS" %}</a>
+  </div>
+</div>
+
+<div class="callout info">{{ advisory_note }}</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Coordination Overview" %}</h3>
+    <p class="small"><strong>{% tr "Window" %}:</strong> {{ record.planned_start|date:"Y-m-d H:i" }} → {{ record.planned_end|date:"Y-m-d H:i" }}</p>
+    <p class="small"><strong>{% tr "Department" %}:</strong> {{ record.responsible_department|default:"—" }}</p>
+    <p class="small"><strong>{% tr "Coordinator" %}:</strong> {{ record.coordinator.full_name }}</p>
+    <p class="small"><strong>{% tr "HSE Reviewer" %}:</strong> {{ record.hse_reviewer.full_name|default:"—" }}</p>
+    {% if record.approved_by %}<p class="small"><strong>{% tr "Approved By" %}:</strong> {{ record.approved_by.full_name }} ({{ record.approved_at|date:"Y-m-d H:i" }})</p>{% endif %}
+    <p class="small">{{ record.description|linebreaksbr }}</p>
+
+    {% if next_statuses %}
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+    <form method="post" action="{% url 'simops:transition' pk=record.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Transition Status" %}
+        <select name="target_status">
+          {% for val, label in next_statuses %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Decision / Review Notes" %}
+        <textarea name="notes" rows="2"></textarea>
+      </label>
+      <button type="submit" class="primary">{% tr "Apply Transition" %}</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>{% tr "Linked PTW Permits" %}</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% tr "Permit" %}</th><th>{% tr "Type" %}</th><th>{% tr "Status" %}</th></tr></thead>
+        <tbody>
+          {% for ptw in related_permits %}
+          <tr>
+            <td><a href="{% url 'ptw:detail' pk=ptw.id %}"><strong>{{ ptw.reference_number }}</strong></a></td>
+            <td class="small">{{ ptw.permit_type.name }}</td>
+            <td><span class="badge">{{ ptw.get_status_display }}</span></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="muted">{% tr "No PTW permits linked yet." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>{% tr "Concurrent Activities" %}</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{% tr "Activity" %}</th><th>{% tr "Location" %}</th><th>{% tr "Window" %}</th><th>{% tr "Permit Ref" %}</th><th>{% tr "Shared Equip / System" %}</th></tr></thead>
+      <tbody>
+        {% for a in activities %}
+        <tr>
+          <td><strong>{{ a.activity_title }}</strong><div class="small muted">{{ a.main_hazards }}</div></td>
+          <td class="small">{{ a.work_location }}</td>
+          <td class="small muted">{{ a.planned_start|date:"Y-m-d H:i" }} → {{ a.planned_end|date:"H:i" }}</td>
+          <td class="small">{{ a.related_permit_ref|default:"—" }}</td>
+          <td class="small">{{ a.shared_equipment|default:"—" }} / {{ a.common_system|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="muted">{% tr "No concurrent activities registered yet." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+  <h4>{% tr "Add Concurrent Activity" %}</h4>
+  <form method="post" action="{% url 'simops:add_activity' pk=record.id %}">
+    {% csrf_token %}
+    <div class="grid-3">
+      <label class="form-field">{% tr "Activity Title" %}<input type="text" name="activity_title" required></label>
+      <label class="form-field">{% tr "Work Location" %}<input type="text" name="work_location" required></label>
+      <label class="form-field">{% tr "Responsible Person" %}<input type="text" name="responsible_person"></label>
+    </div>
+    <div class="grid-3">
+      <label class="form-field">{% tr "Start" %}<input type="datetime-local" name="planned_start" required></label>
+      <label class="form-field">{% tr "End" %}<input type="datetime-local" name="planned_end" required></label>
+      <label class="form-field">{% tr "Permit Ref (optional)" %}<input type="text" name="related_permit_ref"></label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Shared Equipment" %}<input type="text" name="shared_equipment"></label>
+      <label class="form-field">{% tr "Common Operating System" %}<input type="text" name="common_system"></label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Main Hazards" %}<textarea name="main_hazards" rows="2"></textarea></label>
+      <label class="form-field">{% tr "Required Controls" %}<textarea name="required_controls" rows="2"></textarea></label>
+    </div>
+    <button type="submit" class="secondary">{% tr "Add Activity" %}</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3>{% tr "Interface & Conflict Assessment" %}</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{% tr "Dimension" %}</th><th>{% tr "Interaction" %}</th><th>{% tr "Status" %}</th><th>{% tr "Update" %}</th></tr></thead>
+      <tbody>
+        {% for c in conflicts %}
+        <tr>
+          <td><span class="badge badge-pending">{{ c.get_overlap_dimension_display }}</span></td>
+          <td class="small">{{ c.potential_interaction }}<br><span class="muted">{{ c.coordination_requirements }}</span></td>
+          <td><span class="badge {% if c.review_status == 'RESOLVED' or c.review_status == 'COORDINATED' %}badge-active{% elif c.review_status == 'ESCALATED' %}badge-suspended{% else %}badge-pending{% endif %}">{{ c.get_review_status_display }}</span></td>
+          <td>
+            <form method="post" action="{% url 'simops:conflict_status' pk=record.id conflict_id=c.id %}" class="actions-row">
+              {% csrf_token %}
+              <select name="review_status">
+                {% for val, label in conflict_statuses %}<option value="{{ val }}" {% if c.review_status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+              </select>
+              <button type="submit" class="secondary" style="padding:5px 10px;font-size:12px;">{% tr "Save" %}</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="muted">{% tr "No interface conflicts recorded. Run Overlap Check after adding activities." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Comments" %}</h3>
+    {% for c in comments %}
+      <p class="small"><strong>{{ c.author.full_name }}</strong> ({{ c.created_at|date:"Y-m-d H:i" }}): {{ c.body }}</p>
+    {% empty %}
+      <p class="small muted">{% tr "No comments yet." %}</p>
+    {% endfor %}
+    <form method="post" action="{% url 'simops:comment' pk=record.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Add Comment" %}<textarea name="body" rows="2" required></textarea></label>
+      <button type="submit" class="secondary">{% tr "Post Comment" %}</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>{% tr "Private Attachments" %}</h3>
+    {% for att in attachments %}
+      <p class="small"><a href="{% url 'workflows:download_attachment' attachment_id=att.id %}"><strong>{{ att.original_filename }}</strong></a> — {{ att.uploaded_by.full_name }}</p>
+    {% empty %}
+      <p class="small muted">{% tr "No attachments yet." %}</p>
+    {% endfor %}
+    <form method="post" action="{% url 'simops:attachment' pk=record.id %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <label class="form-field">{% tr "File" %}<input type="file" name="file" required></label>
+      <button type="submit" class="secondary">{% tr "Upload" %}</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div>
+      <p class="eyebrow" style="margin:0;">{% tr "SINGLE SOURCE OF TRUTH — CENTRAL RACI REGISTER" %}</p>
+      <h3 style="margin:2px 0 0;">{% tr "SIMOPS ACTION TRACKING" %}</h3>
+    </div>
+    <a href="{% url 'workflows:action_list' %}?module=SIMOPS" class="secondary">{% tr "Open Central RACI Register" %}</a>
+  </div>
+  <p class="small muted" style="margin-top:0;">
+    {% tr "All updates performed here update the same central RACI Corrective Action record directly. Actions marked completed by a responsible person remain distinct from HSE-verified closure." %}
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Action Ref" %}</th>
+          <th>{% tr "Action / Activity" %}</th>
+          <th>{% tr "Responsible (R)" %}</th>
+          <th>{% tr "Accountable (A)" %}</th>
+          <th>{% tr "Priority" %}</th>
+          <th>{% tr "Due Date" %}</th>
+          <th>{% tr "Status / Verification" %}</th>
+          <th>{% tr "Quick Update" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in linked_actions %}
+        <tr>
+          <td><a href="{% url 'workflows:action_detail' pk=a.id %}"><strong>{{ a.reference_number }}</strong></a></td>
+          <td class="small">
+            <strong>{{ a.title }}</strong>
+            {% if a.simops_activity %}<div class="muted">Activity: {{ a.simops_activity.activity_title }}</div>{% endif %}
+            <div class="muted">Updated: {{ a.updated_at|date:"Y-m-d H:i" }}</div>
+          </td>
+          <td class="small">{% for u in a.responsible_users %}{{ u.full_name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+          <td class="small">{% for u in a.accountable_users %}{{ u.full_name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+          <td><span class="badge {% if a.priority == 'CRITICAL' or a.priority == 'HIGH' %}badge-suspended{% else %}badge-pending{% endif %}">{{ a.get_priority_display }}</span></td>
+          <td class="small">{{ a.due_date|date:"Y-m-d"|default:"—" }}{% if a.is_overdue %}<br><span class="badge badge-suspended">OVERDUE</span>{% endif %}</td>
+          <td class="small">
+            {% if a.is_verified_closed %}
+              <span class="badge badge-active">VERIFIED &amp; CLOSED BY HSE</span>
+              <div class="muted">{{ a.verified_by.full_name|default:"HSE" }}</div>
+            {% elif a.is_completed_pending_verification %}
+              <span class="badge badge-pending">COMPLETED BY RESPONSIBLE</span>
+              <div class="muted">Pending HSE verification</div>
+            {% else %}
+              <span class="badge badge-pending">{{ a.get_status_display }}</span>
+            {% endif %}
+          </td>
+          <td>
+            <form method="post" action="{% url 'workflows:action_status' pk=a.id %}" class="actions-row">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'simops:detail' pk=record.id %}">
+              <select name="status">
+                {% for val, label in action_statuses %}
+                  <option value="{{ val }}" {% if a.status == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="secondary" style="padding:5px 10px;font-size:12px;">{% tr "Save" %}</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="muted">{% tr "No corrective actions linked to this SIMOPS record yet." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+  <h4>{% tr "Create / Link New SIMOPS Corrective Action (Central RACI)" %}</h4>
+  <form method="post" action="{% url 'simops:create_action' pk=record.id %}">
+    {% csrf_token %}
+    <div class="grid-3">
+      <label class="form-field">{% tr "Action Title" %}<input type="text" name="title" required minlength="3" placeholder="Required coordination action..."></label>
+      <label class="form-field">{% tr "SIMOPS Activity (optional)" %}
+        <select name="simops_activity">
+          <option value="">— Whole SIMOPS Record —</option>
+          {% for act in activities %}<option value="{{ act.id }}">{{ act.activity_title }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Priority" %}
+        <select name="priority">
+          {% for val, label in action_priorities %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Required Action Details" %}<textarea name="description" rows="2"></textarea></label>
+      <label class="form-field">{% tr "Target Due Date" %}<input type="date" name="due_date"></label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Responsible Person (R)" %}
+        <select name="raci_responsible" multiple size="3">
+          {% for u in users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Accountable Person (A)" %}
+        <select name="raci_accountable" multiple size="3">
+          {% for u in users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <button type="submit" class="primary">{% tr "+ Create Linked SIMOPS Action" %}</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3>{% tr "Activity Timeline" %}</h3>
+  {% for ev in timeline %}
+    <p class="small muted">{{ ev.created_at|date:"Y-m-d H:i" }} — <strong>{{ ev.event_type }}</strong>: {{ ev.summary }}</p>
+  {% empty %}
+    <p class="small muted">{% tr "No timeline entries yet." %}</p>
+  {% endfor %}
+</div>
+
+{% include "notifications/partials/email_history_card.html" %}
+{% endblock %}

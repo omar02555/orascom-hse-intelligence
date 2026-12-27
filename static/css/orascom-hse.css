@@ -1598,3 +1598,180 @@ footer {
   border: 1px solid #fecaca;
   font-size: 13px;
 }
+
+/* Integrated module KPI grids & clickable cards */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.kpi-card {
+  background: #ffffff;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 10px;
+  padding: 14px 16px;
+  text-decoration: none;
+  color: inherit;
+}
+.kpi-card .kpi-label {
+  font-size: 12px;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+.kpi-card .kpi-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: #0b1f3a;
+}
+.metric-link, .kpi-link {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+.metric-link:hover, .kpi-link:hover {
+  border-color: #013d7d;
+  transform: translateY(-1px);
+}
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* Mobile-first responsive navigation drawer (LTR & RTL safe) */
+.mobile-menu-btn {
+  display: none;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mobile-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 31, 58, 0.55);
+  z-index: 90;
+}
+
+@media (max-width: 960px) {
+  .grid-3, .grid-2 {
+    grid-template-columns: 1fr !important;
+  }
+  .mobile-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sidebar {
+    position: fixed !important;
+    top: 0;
+    bottom: 0;
+    inset-inline-start: 0;
+    width: 268px;
+    z-index: 100;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    overflow-y: auto;
+  }
+  html[dir="rtl"] .sidebar {
+    transform: translateX(105%);
+  }
+  .sidebar.mobile-open {
+    transform: translateX(0) !important;
+  }
+  .main-shell {
+    margin-inline-start: 0 !important;
+    width: 100% !important;
+  }
+  .topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .project-pill {
+    display: none;
+  }
+  .page-heading {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 10px;
+  }
+  .table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Mobile-first Environmental NCR camera capture & photo evidence grid */
+.camera-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.camera-capture-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 10px 18px;
+  background: #0b1f3a;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13.5px;
+  border-radius: 8px;
+  cursor: pointer;
+  letter-spacing: 0.3px;
+}
+.camera-capture-btn:hover {
+  background: #013d7d;
+}
+.camera-gallery-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ncr-photo-grid,
+.ncr-photo-preview-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.ncr-photo-thumb {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 6px;
+  background: #f8fafc;
+  text-align: center;
+}
+.ncr-photo-thumb img {
+  width: 100%;
+  height: 100px;
+  object-fit: cover;
+  border-radius: 6px;
+  display: block;
+  margin-bottom: 4px;
+}
+.ncr-upload-progress {
+  width: 100%;
+  height: 8px;
+  margin-top: 8px;
+}

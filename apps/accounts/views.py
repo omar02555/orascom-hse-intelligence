@@ -252,7 +252,7 @@ def _local_inventory_summary() -> dict:
 
 @manager_required
 def manager_dashboard_view(request):
-    from apps.analytics.services import compute_corporate_kpis
+    from apps.analytics.services import compute_corporate_kpis, compute_integrated_modules_kpis
     from apps.company_procedures.models import CompanyProcedure, ProcedureExcerpt, ProcedureRevision
     from apps.observations.models import Activity
 
@@ -262,6 +262,7 @@ def manager_dashboard_view(request):
     ).count()
     pending_pw_rotation = engineers.filter(must_change_password=True).count()
     kpis = compute_corporate_kpis(request.GET)
+    integrated_kpis = compute_integrated_modules_kpis()
     recent_audit = AuditLog.objects.all()[:10]
     inventory = _local_inventory_summary()
     recent_activities = Activity.objects.select_related("engineer").all()[:8]
@@ -275,6 +276,7 @@ def manager_dashboard_view(request):
             "total_engineers": engineers.count(),
             "pending_pw_rotation": pending_pw_rotation,
             "kpis": kpis,
+            "integrated_kpis": integrated_kpis,
             "total_activities": kpis["total_activities"],
             "critical_findings": kpis["critical_findings"],
             "near_miss_reports": kpis["near_miss_reports"],
@@ -297,6 +299,47 @@ def manager_dashboard_view(request):
 def engineer_dashboard_view(request):
     if request.user.is_hse_manager:
         return redirect("manager:dashboard")
+    if request.user.is_site_engineer:
+        from apps.workflows.models import (
+            CorrectiveActionItem,
+            ObservationShareParticipant,
+        )
+
+        assigned_actions = list(
+            CorrectiveActionItem.objects.filter(
+                participants__user=request.user
+            )
+            .distinct()
+            .order_by("-created_at")[:15]
+        )
+        shared_observations = list(
+            ObservationShareParticipant.objects.filter(user=request.user)
+            .select_related("share", "share__activity", "share__shared_by")
+            .order_by("-share__created_at")[:15]
+        )
+        open_actions_count = (
+            CorrectiveActionItem.objects.filter(participants__user=request.user)
+            .exclude(
+                status__in=[
+                    CorrectiveActionItem.Status.VERIFIED_CLOSED,
+                    CorrectiveActionItem.Status.CANCELLED,
+                ]
+            )
+            .distinct()
+            .count()
+        )
+        return render(
+            request,
+            "engineer/site_engineer_dashboard.html",
+            {
+                "assigned_actions": assigned_actions,
+                "shared_observations": shared_observations,
+                "open_actions_count": open_actions_count,
+                "shared_observations_count": ObservationShareParticipant.objects.filter(
+                    user=request.user
+                ).count(),
+            },
+        )
     from apps.observations.models import Activity
 
     profile = getattr(request.user, "engineer_profile", None)
@@ -339,27 +382,38 @@ def engineer_dashboard_view(request):
     )
 
 
+MANAGED_ENGINEER_ROLES = (
+    CustomUser.Role.HSE_ENGINEER,
+    CustomUser.Role.SITE_ENGINEER,
+)
+
+
 @manager_required
 def engineer_list_view(request):
+    from django.db.models import Q
+
     status_filter = request.GET.get("status", "").strip().upper()
+    role_filter = request.GET.get("role", "").strip().upper()
     query = request.GET.get("q", "").strip()
-    qs = CustomUser.objects.filter(role=CustomUser.Role.HSE_ENGINEER).select_related(
+    qs = CustomUser.objects.filter(role__in=MANAGED_ENGINEER_ROLES).select_related(
         "engineer_profile"
     )
+    if role_filter in MANAGED_ENGINEER_ROLES:
+        qs = qs.filter(role=role_filter)
     if status_filter in (
         CustomUser.AccountStatus.ACTIVE,
         CustomUser.AccountStatus.SUSPENDED,
     ):
         qs = qs.filter(account_status=status_filter)
     if query:
-        qs = qs.filter(full_name__icontains=query) | qs.filter(email__icontains=query)
-        qs = qs.filter(role=CustomUser.Role.HSE_ENGINEER)
+        qs = qs.filter(Q(full_name__icontains=query) | Q(email__icontains=query))
 
     context = {
         "engineers": qs.order_by("-created_at"),
         "status_filter": status_filter,
+        "role_filter": role_filter,
         "query": query,
-        "counts": CustomUser.objects.filter(role=CustomUser.Role.HSE_ENGINEER).aggregate(
+        "counts": CustomUser.objects.filter(role__in=MANAGED_ENGINEER_ROLES).aggregate(
             total=Count("id")
         ),
     }
@@ -373,16 +427,18 @@ def engineer_create_view(request):
     if request.method == "POST":
         form = CreateEngineerForm(request.POST)
         if form.is_valid():
+            role = form.cleaned_data.get("role") or CustomUser.Role.HSE_ENGINEER
             engineer = create_engineer_account(
                 manager=request.user,
                 full_name=form.cleaned_data["full_name"],
                 email=form.cleaned_data["email"],
                 initial_password=form.cleaned_data["initial_password"],
+                role=role,
                 request=request,
             )
             messages.success(
                 request,
-                f"Engineer account created for {engineer.full_name} ({engineer.email}). "
+                f"{engineer.get_role_display()} account created for {engineer.full_name} ({engineer.email}). "
                 "Communicate the initial password securely outside this platform. "
                 "For security, the initial password is not stored or displayed again.",
             )
@@ -403,7 +459,7 @@ def engineer_detail_view(request, pk):
     engineer = get_object_or_404(
         CustomUser.objects.select_related("engineer_profile", "created_by"),
         pk=pk,
-        role=CustomUser.Role.HSE_ENGINEER,
+        role__in=MANAGED_ENGINEER_ROLES,
     )
     reset_form = ResetEngineerPasswordForm(target_user=engineer)
     audit_events = AuditLog.objects.filter(target_id=str(engineer.id))[:20]
@@ -423,7 +479,7 @@ def engineer_detail_view(request, pk):
 @require_POST
 def engineer_suspend_view(request, pk):
     engineer = get_object_or_404(
-        CustomUser, pk=pk, role=CustomUser.Role.HSE_ENGINEER
+        CustomUser, pk=pk, role__in=MANAGED_ENGINEER_ROLES
     )
     reason = request.POST.get("reason", "")
     suspend_engineer_account(
@@ -437,7 +493,7 @@ def engineer_suspend_view(request, pk):
 @require_POST
 def engineer_reactivate_view(request, pk):
     engineer = get_object_or_404(
-        CustomUser, pk=pk, role=CustomUser.Role.HSE_ENGINEER
+        CustomUser, pk=pk, role__in=MANAGED_ENGINEER_ROLES
     )
     reactivate_engineer_account(manager=request.user, engineer=engineer, request=request)
     messages.success(request, f"Account reactivated for {engineer.email}.")
@@ -448,7 +504,7 @@ def engineer_reactivate_view(request, pk):
 @require_POST
 def engineer_reset_password_view(request, pk):
     engineer = get_object_or_404(
-        CustomUser, pk=pk, role=CustomUser.Role.HSE_ENGINEER
+        CustomUser, pk=pk, role__in=MANAGED_ENGINEER_ROLES
     )
     form = ResetEngineerPasswordForm(request.POST, target_user=engineer)
     if not form.is_valid():

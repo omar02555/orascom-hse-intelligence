@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Checklist Templates" %} — {% tr "Environmental Audit Checklist" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "TEMPLATE MANAGEMENT" %}</p>
+    <h1>{% tr "Environmental Checklist Templates" %}</h1>
+  </div>
+  <a href="{% url 'environmental_audit:index' %}" class="secondary">← {% tr "Back to Audits" %}</a>
+</div>
+
+{% for t in templates %}
+<div class="card">
+  <h3>{{ t.title }} <span class="badge badge-pending">{{ t.approval_status }}</span></h3>
+  <p class="small muted">{{ t.get_category_display }} · {{ t.audit_scope }}</p>
+  <ol class="small">
+    {% for item in t.items.all %}
+      <li>{{ item.question }}{% if item.evidence_requirement %} <span class="muted">({{ item.evidence_requirement }})</span>{% endif %}</li>
+    {% endfor %}
+  </ol>
+</div>
+{% endfor %}
+
+{% if request.user.is_hse_manager %}
+<div class="card" style="max-width:720px;">
+  <h3>{% tr "Create Checklist Template" %}</h3>
+  <form method="post">
+    {% csrf_token %}
+    <div class="grid-2">
+      <label class="form-field">{% tr "Title" %}<input type="text" name="title" required></label>
+      <label class="form-field">{% tr "Category" %}
+        <select name="category">
+          {% for val, label in categories %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Audit Scope" %}<input type="text" name="audit_scope"></label>
+      <label class="form-field">{% tr "Reference Procedure" %}<input type="text" name="reference_procedure"></label>
+    </div>
+    <label class="form-field">{% tr "Inspection Questions (one per line)" %}<textarea name="questions" rows="5" required placeholder="Are spill kits stocked?&#10;Is hazardous waste segregated?"></textarea></label>
+    <button type="submit" class="primary">{% tr "Create Template" %}</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

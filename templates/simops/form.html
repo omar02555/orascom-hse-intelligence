@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% if record %}{% tr "Edit SIMOPS" %}{% else %}{% tr "New SIMOPS" %}{% endif %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "SIMOPS" %}</p>
+    <h1>{% if record %}{% tr "Edit SIMOPS" %}: {{ record.reference_number }}{% else %}{% tr "Create SIMOPS Record" %}{% endif %}</h1>
+  </div>
+  <a href="{% url 'simops:index' %}" class="secondary">← {% tr "Back to SIMOPS" %}</a>
+</div>
+
+<div class="card">
+  <form method="post">
+    {% csrf_token %}
+    <div class="grid-2">
+      <label class="form-field">{% tr "SIMOPS Title" %}
+        <input type="text" name="title" required value="{{ record.title|default:'' }}">
+      </label>
+      <label class="form-field">{% tr "Responsible Department / Contractor" %}
+        <input type="text" name="responsible_department" value="{{ record.responsible_department|default:'' }}">
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Site / Station" %}
+        <input type="text" name="site_station" required value="{{ record.site_station|default:'' }}">
+      </label>
+      <label class="form-field">{% tr "Work Area / Location" %}
+        <input type="text" name="work_area" required value="{{ record.work_area|default:'' }}">
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Planned Start" %}
+        <input type="datetime-local" name="planned_start" required value="{{ record.planned_start|date:'Y-m-d\TH:i' }}">
+      </label>
+      <label class="form-field">{% tr "Planned End" %}
+        <input type="datetime-local" name="planned_end" required value="{{ record.planned_end|date:'Y-m-d\TH:i' }}">
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "SIMOPS Coordinator" %}
+        <select name="coordinator">
+          {% for u in users %}
+            <option value="{{ u.id }}" {% if record and record.coordinator_id == u.id %}selected{% elif not record and u.id == request.user.id %}selected{% endif %}>{{ u.full_name }} ({{ u.get_role_display }})</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "HSE Reviewer" %}
+        <select name="hse_reviewer">
+          <option value="">—</option>
+          {% for u in users %}
+            <option value="{{ u.id }}" {% if record and record.hse_reviewer_id == u.id %}selected{% endif %}>{{ u.full_name }} ({{ u.get_role_display }})</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="form-field">{% tr "Description" %}
+      <textarea name="description" rows="3">{{ record.description|default:'' }}</textarea>
+    </label>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Participating Site / HSE Engineers" %}
+        <select name="participating_engineers" multiple size="4">
+          {% for u in users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Related Company Procedures" %}
+        <select name="related_procedures" multiple size="4">
+          {% for p in procedures %}<option value="{{ p.id }}">{{ p.document_code }} — {{ p.title|truncatechars:40 }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="grid-3">
+      <label class="form-field">{% tr "Related Risk Assessments" %}
+        <select name="related_risk_assessments" multiple size="3">
+          {% for ra in risk_assessments %}<option value="{{ ra.id }}">{{ ra.reference_number|default:ra.id }} — {{ ra.title|truncatechars:35 }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Related HAZID" %}
+        <select name="related_hazid_studies" multiple size="3">
+          {% for h in hazid_studies %}<option value="{{ h.id }}">{{ h.title|truncatechars:40 }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Related HAZOP" %}
+        <select name="related_hazop_studies" multiple size="3">
+          {% for hz in hazop_studies %}<option value="{{ hz.id }}">{{ hz.title|truncatechars:40 }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <button type="submit" class="primary">{% tr "Save SIMOPS Record" %}</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% load hse_i18n %}
+{% if request.user.is_hse_manager %}
+<div class="card">
+  <div class="card-head">
+    <div>
+      <p class="eyebrow" style="margin:0;">{% tr "CONTEXTUAL DELIVERY TRACKING" %}</p>
+      <h3 style="margin:2px 0 0;">{% tr "EMAIL & NOTIFICATION HISTORY" %}</h3>
+    </div>
+    {% if webhook_configured is not None %}
+      <span class="badge {% if webhook_configured %}badge-active{% else %}badge-pending{% endif %}">
+        {% if webhook_configured %}{% tr "Provider Webhook Active" %}{% else %}{% tr "Webhook Unconfigured (SENT = SMTP Accepted)" %}{% endif %}
+      </span>
+    {% endif %}
+  </div>
+  <p class="small muted" style="margin-top:0;">
+    {% tr "SMTP/backend acceptance is recorded honestly as SENT. Delivery confirmation requires a real HMAC-verified provider callback; no tracking pixels are embedded." %}
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Recipient" %}</th>
+          <th>{% tr "Subject" %}</th>
+          <th>{% tr "Notification Type" %}</th>
+          <th>{% tr "Queued At" %}</th>
+          <th>{% tr "Sent At" %}</th>
+          <th>{% tr "Status" %}</th>
+          <th>{% tr "Failure Reason" %}</th>
+          <th>{% tr "Actions" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in contextual_email_logs %}
+        <tr>
+          <td class="small">
+            <strong>{{ log.recipient_email }}</strong>
+            {% if log.attachment_filename %}<div class="muted">📎 {{ log.attachment_filename }}</div>{% endif %}
+          </td>
+          <td class="small">{{ log.subject|truncatechars:70 }}</td>
+          <td class="small">{{ log.get_notification_type_display }}</td>
+          <td class="small muted">{{ log.queued_at|date:"Y-m-d H:i" }}</td>
+          <td class="small muted">{{ log.sent_at|date:"Y-m-d H:i"|default:"—" }}</td>
+          <td>
+            <span class="badge {% if log.status == 'DELIVERY_CONFIRMED' %}badge-active{% elif log.status == 'SENT' %}badge-active{% elif log.status == 'FAILED' or log.status == 'BOUNCED' %}badge-suspended{% else %}badge-pending{% endif %}">
+              {% if log.status == 'DELIVERY_CONFIRMED' %}Delivery Confirmed{% elif log.status == 'SENT' %}Sent (Accepted){% elif log.status == 'FAILED' %}Failed{% elif log.status == 'BOUNCED' %}Bounced{% elif log.status == 'QUEUED' %}Queued{% else %}{{ log.get_status_display }}{% endif %}
+            </span>
+          </td>
+          <td class="small muted">{{ log.failure_reason|default:"—"|truncatechars:90 }}</td>
+          <td>
+            {% if log.status == "FAILED" or log.status == "QUEUED" %}
+              <form method="post" action="{% url 'notifications:email_retry' pk=log.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="secondary" style="padding:5px 10px;font-size:12px;">{% tr "Retry" %}</button>
+              </form>
+            {% else %}
+              <span class="small muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="muted">{% tr "No email notifications have been queued for this context yet." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}

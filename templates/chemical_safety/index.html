@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Chemical Safety" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "INDEPENDENT CHEMICAL SAFETY MODULE" %}</p>
+    <h1>{% tr "Chemical Safety" %}</h1>
+    <p class="muted">{% tr "Manage chemical inventory, Safety Data Sheets (SDS), chemical risk assessments, and manual storage compatibility reviews." %}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'chemical_safety:export_excel' %}" class="secondary">{% tr "Export Excel" %}</a>
+    <a href="{% url 'chemical_safety:export_pdf' %}" class="secondary">{% tr "Export PDF" %}</a>
+    <a href="{% url 'chemical_safety:create' %}" class="primary">{% tr "+ Register Chemical" %}</a>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-label">{% tr "Total Chemicals" %}</div><div class="kpi-value">{{ kpis.total }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Active" %}</div><div class="kpi-value">{{ kpis.active }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Requiring Review" %}</div><div class="kpi-value">{{ kpis.review_required }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Missing / Outdated SDS" %}</div><div class="kpi-value">{{ kpis.missing_sds }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Risk Assessments" %}</div><div class="kpi-value">{{ kpis.risk_assessments }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Open Actions" %}</div><div class="kpi-value">{{ kpis.open_actions }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Storage Review Alerts" %}</div><div class="kpi-value">{{ kpis.compat_alerts }}</div></div>
+</div>
+
+<div class="card">
+  <form method="get" class="filter-bar">
+    <label class="form-field">{% tr "Search" %}
+      <input type="search" name="q" value="{{ query }}" placeholder="Name, CAS, location...">
+    </label>
+    <label class="form-field">{% tr "Status" %}
+      <select name="status">
+        <option value="">{% tr "All Statuses" %}</option>
+        {% for val, label in statuses %}
+          <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="secondary">{% tr "Filter" %}</button>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Reference" %}</th>
+          <th>{% tr "Chemical Name" %}</th>
+          <th>{% tr "CAS" %}</th>
+          <th>{% tr "Storage Location" %}</th>
+          <th>{% tr "SDS Status" %}</th>
+          <th>{% tr "Status" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in chemicals %}
+        <tr>
+          <td><a href="{% url 'chemical_safety:detail' pk=c.id %}"><strong>{{ c.reference_number }}</strong></a></td>
+          <td>{{ c.chemical_name }}{% if c.trade_name %}<div class="small muted">{{ c.trade_name }}</div>{% endif %}</td>
+          <td class="small">{{ c.cas_number|default:"—" }}</td>
+          <td class="small">{{ c.storage_location|default:"—" }}</td>
+          <td>
+            {% if c.has_current_sds %}
+              <span class="badge badge-active">SDS Current</span>
+            {% else %}
+              <span class="badge badge-suspended">Missing / Outdated</span>
+            {% endif %}
+          </td>
+          <td><span class="badge {% if c.status == 'ACTIVE' or c.status == 'APPROVED_FOR_USE' %}badge-active{% elif c.status == 'SUSPENDED' or c.status == 'WITHDRAWN' %}badge-suspended{% else %}badge-pending{% endif %}">{{ c.get_status_display }}</span></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="muted">{% tr "No chemical records registered yet." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

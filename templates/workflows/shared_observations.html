@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Shared Observations" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "COLLABORATION" %}</p>
+    <h1>{% tr "Shared Observations" %}</h1>
+    <p class="muted">{% tr "Observations shared directly with authorized HSE and Site Engineers." %}</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Observation" %}</th>
+          <th>{% tr "Recipient" %}</th>
+          <th>{% tr "RACI" %}</th>
+          <th>{% tr "Shared By" %}</th>
+          <th>{% tr "Message" %}</th>
+          <th>{% tr "Shared At" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in entries %}
+        <tr>
+          <td><a href="{% url 'observations:detail' pk=entry.share.activity_id %}"><strong>{{ entry.share.activity.title }}</strong></a></td>
+          <td>{{ entry.user.full_name }} ({{ entry.user.get_role_display }})</td>
+          <td><span class="badge">{{ entry.get_raci_role_display }}</span></td>
+          <td>{{ entry.share.shared_by.full_name }}</td>
+          <td class="small">{{ entry.share.message|default:"—"|truncatechars:100 }}</td>
+          <td class="small muted">{{ entry.share.created_at|date:"Y-m-d H:i" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="muted">{% tr "No shared observations found." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

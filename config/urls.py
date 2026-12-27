@@ -2,6 +2,7 @@
 
 from django.urls import include, path
 
+from apps.accounts.pwa_views import service_worker_view, web_manifest_view
 from apps.accounts.views import (
     PublicSignupDisabledView,
     RoleDashboardRedirectView,
@@ -12,6 +13,8 @@ from apps.accounts.views import (
 urlpatterns = [
     path("", RoleDashboardRedirectView.as_view(), name="home"),
     path("health/", health_check, name="health"),
+    path("manifest.webmanifest", web_manifest_view, name="pwa_manifest"),
+    path("sw.js", service_worker_view, name="pwa_sw"),
     path("i18n/set-language/", set_language_view, name="set_language"),
     path("accounts/", include("apps.accounts.urls")),
     # Public signup endpoints strictly disabled
@@ -34,4 +37,9 @@ urlpatterns = [
     path("hazid/", include("apps.hazid.urls")),
     path("hazop/", include("apps.hazop.urls")),
     path("station-pid/", include("apps.station_diagrams.urls")),
+    path("workflows/", include("apps.workflows.urls")),
+    path("simops/", include("apps.simops.urls")),
+    path("ptw/", include("apps.ptw.urls")),
+    path("environmental-audit/", include("apps.environmental_audit.urls")),
+    path("chemical-safety/", include("apps.chemical_safety.urls")),
 ]

@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "SIMOPS" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "SIMULTANEOUS OPERATIONS MANAGEMENT" %}</p>
+    <h1>{% tr "SIMOPS" %}</h1>
+    <p class="muted">{% tr "Coordinate overlapping activities, identify interface conflicts, and track linked central RACI corrective actions." %}</p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'simops:export_excel' %}" class="secondary">{% tr "Export Excel" %}</a>
+    <a href="{% url 'simops:export_pdf' %}" class="secondary">{% tr "Export PDF" %}</a>
+    <a href="{% url 'simops:create' %}" class="primary">{% tr "+ New SIMOPS" %}</a>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-label">{% tr "Total SIMOPS" %}</div><div class="kpi-value">{{ kpis.total }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Active" %}</div><div class="kpi-value">{{ kpis.active }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Planned" %}</div><div class="kpi-value">{{ kpis.planned }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Under Review" %}</div><div class="kpi-value">{{ kpis.under_review }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Open Conflicts" %}</div><div class="kpi-value">{{ kpis.conflicts }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">{% tr "Suspended / Closed" %}</div><div class="kpi-value">{{ kpis.suspended_or_closed }}</div></div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0;">{% tr "SIMOPS Linked Action KPIs (Central RACI Register)" %}</h3>
+  <div class="kpi-grid" style="margin-bottom:0;">
+    <a href="{% url 'simops:index' %}" class="kpi-card kpi-link"><div class="kpi-label">{% tr "Total Linked Actions" %}</div><div class="kpi-value">{{ action_kpis.total }}</div></a>
+    <a href="?action_status=OPEN" class="kpi-card kpi-link"><div class="kpi-label">{% tr "Pending Actions" %}</div><div class="kpi-value">{{ action_kpis.pending }}</div></a>
+    <a href="?action_status=IN_PROGRESS" class="kpi-card kpi-link"><div class="kpi-label">{% tr "In Progress" %}</div><div class="kpi-value">{{ action_kpis.in_progress }}</div></a>
+    <a href="?action_status=AWAITING_VERIFICATION" class="kpi-card kpi-link"><div class="kpi-label">{% tr "Awaiting Verification" %}</div><div class="kpi-value">{{ action_kpis.awaiting_verification }}</div></a>
+    <a href="?action_status=VERIFIED_CLOSED" class="kpi-card kpi-link"><div class="kpi-label">{% tr "Verified / Closed" %}</div><div class="kpi-value">{{ action_kpis.verified_closed }}</div></a>
+    <a href="?action_status=OVERDUE" class="kpi-card kpi-link"><div class="kpi-label">{% tr "Overdue Actions" %}</div><div class="kpi-value">{{ action_kpis.overdue }}</div></a>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0;">{% tr "SIMOPS Register" %}</h3>
+  <form method="get" class="filter-bar">
+    <label class="form-field">{% tr "Search" %}
+      <input type="search" name="q" value="{{ query }}" placeholder="Reference, title, site...">
+    </label>
+    <label class="form-field">{% tr "Status" %}
+      <select name="status">
+        <option value="">{% tr "All Statuses" %}</option>
+        {% for val, label in statuses %}
+          <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="secondary">{% tr "Filter" %}</button>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Reference" %}</th>
+          <th>{% tr "Title" %}</th>
+          <th>{% tr "Site / Area" %}</th>
+          <th>{% tr "Schedule" %}</th>
+          <th>{% tr "Coordinator" %}</th>
+          <th>{% tr "Status" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td><a href="{% url 'simops:detail' pk=r.id %}"><strong>{{ r.reference_number }}</strong></a></td>
+          <td>{{ r.title }}</td>
+          <td class="small">{{ r.site_station }} · {{ r.work_area }}</td>
+          <td class="small muted">{{ r.planned_start|date:"Y-m-d H:i" }} → {{ r.planned_end|date:"Y-m-d H:i" }}</td>
+          <td class="small">{{ r.coordinator.full_name }}</td>
+          <td><span class="badge {% if r.status == 'ACTIVE' or r.status == 'APPROVED' %}badge-active{% elif r.status == 'SUSPENDED' or r.status == 'REJECTED' %}badge-suspended{% else %}badge-pending{% endif %}">{{ r.get_status_display }}</span></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="muted">{% tr "No SIMOPS records found." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0;">{% tr "SIMOPS ACTION TRACKING" %}</h3>
+  <form method="get" class="filter-bar">
+    <label class="form-field">{% tr "Action Status" %}
+      <select name="action_status">
+        <option value="">{% tr "All Statuses" %}</option>
+        <option value="OVERDUE" {% if action_status_filter == "OVERDUE" %}selected{% endif %}>Overdue</option>
+        {% for val, label in action_statuses %}
+          <option value="{{ val }}" {% if action_status_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="form-field">{% tr "Responsible Person" %}
+      <select name="responsible">
+        <option value="">{% tr "All Users" %}</option>
+        {% for u in users %}
+          <option value="{{ u.id }}" {% if action_responsible_filter == u.id|stringformat:"s" %}selected{% endif %}>{{ u.full_name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="form-field">{% tr "Priority" %}
+      <select name="action_priority">
+        <option value="">{% tr "All Priorities" %}</option>
+        {% for val, label in action_priorities %}
+          <option value="{{ val }}" {% if action_priority_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="form-field">{% tr "Due Before" %}
+      <input type="date" name="due_before" value="{{ action_due_before }}">
+    </label>
+    <label class="form-field">{% tr "SIMOPS Ref" %}
+      <input type="search" name="simops_ref" value="{{ action_simops_ref }}" placeholder="SIMOPS-...">
+    </label>
+    <button type="submit" class="secondary">{% tr "Filter Actions" %}</button>
+  </form>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Action Ref" %}</th>
+          <th>{% tr "SIMOPS Ref" %}</th>
+          <th>{% tr "Action Description" %}</th>
+          <th>{% tr "Responsible" %}</th>
+          <th>{% tr "Priority" %}</th>
+          <th>{% tr "Due Date" %}</th>
+          <th>{% tr "Status / Verification" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in simops_actions %}
+        <tr>
+          <td><a href="{% url 'workflows:action_detail' pk=a.id %}"><strong>{{ a.reference_number }}</strong></a></td>
+          <td class="small">{% if a.simops_record %}<a href="{% url 'simops:detail' pk=a.simops_record.id %}">{{ a.simops_record.reference_number }}</a>{% else %}<span class="badge badge-suspended">Unlinked</span>{% endif %}</td>
+          <td class="small">{{ a.title }}</td>
+          <td class="small">{% for u in a.responsible_users %}{{ u.full_name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+          <td><span class="badge {% if a.priority == 'CRITICAL' or a.priority == 'HIGH' %}badge-suspended{% else %}badge-pending{% endif %}">{{ a.get_priority_display }}</span></td>
+          <td class="small">{{ a.due_date|date:"Y-m-d"|default:"—" }}{% if a.is_overdue %} <span class="badge badge-suspended">OVERDUE</span>{% endif %}</td>
+          <td class="small">
+            <span class="badge {% if a.status == 'VERIFIED_CLOSED' %}badge-active{% elif a.status == 'AWAITING_VERIFICATION' %}badge-pending{% else %}badge-pending{% endif %}">{{ a.get_status_display }}</span>
+            {% if a.is_completed_pending_verification %}<div class="muted">Completed by responsible — pending HSE verification</div>{% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="muted">{% tr "No SIMOPS corrective actions match the current filter." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if request.user.is_hse_manager and unlinked_simops_actions %}
+<div class="card">
+  <h3 style="margin-top:0;">{% tr "Admin Reconciliation — Unlinked SIMOPS Actions" %}</h3>
+  <p class="small muted">{% tr "These existing SIMOPS actions could not be confidently matched by UUID. Link them manually without losing history." %}</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{% tr "Action Ref" %}</th><th>{% tr "Title" %}</th><th>{% tr "Status" %}</th><th>{% tr "Link to SIMOPS Record" %}</th></tr></thead>
+      <tbody>
+        {% for ua in unlinked_simops_actions %}
+        <tr>
+          <td><a href="{% url 'workflows:action_detail' pk=ua.id %}"><strong>{{ ua.reference_number }}</strong></a></td>
+          <td class="small">{{ ua.title }}</td>
+          <td><span class="badge">{{ ua.get_status_display }}</span></td>
+          <td>
+            <form method="post" action="{% url 'simops:reconcile_action' %}" class="actions-row">
+              {% csrf_token %}
+              <input type="hidden" name="action_id" value="{{ ua.id }}">
+              <select name="simops_id" required>
+                {% for sr in all_simops_records %}<option value="{{ sr.id }}">{{ sr.reference_number }} — {{ sr.title|truncatechars:35 }}</option>{% endfor %}
+              </select>
+              <button type="submit" class="primary" style="padding:5px 10px;font-size:12px;">{% tr "Link" %}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

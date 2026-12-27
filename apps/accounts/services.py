@@ -78,26 +78,38 @@ def create_engineer_account(
     full_name: str,
     email: str,
     initial_password: str,
+    role: str = CustomUser.Role.HSE_ENGINEER,
     request=None,
 ) -> CustomUser:
+    if role not in (CustomUser.Role.HSE_ENGINEER, CustomUser.Role.SITE_ENGINEER):
+        raise ValueError("Unsupported role for manager-created engineer account.")
     engineer = CustomUser.objects.create_user(
         email=email,
         full_name=full_name,
         password=initial_password,
-        role=CustomUser.Role.HSE_ENGINEER,
+        role=role,
         account_status=CustomUser.AccountStatus.ACTIVE,
         is_active=True,
         must_change_password=True,
         created_by=manager,
     )
     EngineerProfile.objects.get_or_create(user=engineer)
+    action = (
+        "SITE_ENGINEER_ACCOUNT_CREATED"
+        if role == CustomUser.Role.SITE_ENGINEER
+        else "ENGINEER_ACCOUNT_CREATED"
+    )
     log_audit_event(
-        action="ENGINEER_ACCOUNT_CREATED",
+        action=action,
         actor=manager,
         target_type="custom_user",
         target_id=str(engineer.id),
         request=request,
-        metadata={"engineer_email": engineer.email, "must_change_password": True},
+        metadata={
+            "engineer_email": engineer.email,
+            "role": role,
+            "must_change_password": True,
+        },
     )
     return engineer
 

@@ -41,6 +41,15 @@ class CustomUserManager(BaseUserManager):
         extra_fields.setdefault("must_change_password", True)
         return self._create_user(email, full_name, password, **extra_fields)
 
+    def create_site_engineer(self, email: str, full_name: str, password: str, **extra_fields):
+        extra_fields.setdefault("role", CustomUser.Role.SITE_ENGINEER)
+        extra_fields.setdefault("account_status", CustomUser.AccountStatus.ACTIVE)
+        extra_fields.setdefault("is_active", True)
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        extra_fields.setdefault("must_change_password", True)
+        return self._create_user(email, full_name, password, **extra_fields)
+
     def create_manager(self, email: str, full_name: str, password: str, **extra_fields):
         extra_fields.setdefault("role", CustomUser.Role.HSE_MANAGER)
         extra_fields.setdefault("account_status", CustomUser.AccountStatus.ACTIVE)
@@ -64,6 +73,7 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     class Role(models.TextChoices):
         HSE_MANAGER = "HSE_MANAGER", "HSE Manager"
         HSE_ENGINEER = "HSE_ENGINEER", "HSE Engineer"
+        SITE_ENGINEER = "SITE_ENGINEER", "Site Engineer"
 
     class AccountStatus(models.TextChoices):
         ACTIVE = "ACTIVE", "Active"
@@ -124,6 +134,14 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     @property
     def is_hse_engineer(self) -> bool:
         return self.role == self.Role.HSE_ENGINEER
+
+    @property
+    def is_site_engineer(self) -> bool:
+        return self.role == self.Role.SITE_ENGINEER
+
+    @property
+    def is_hse_staff(self) -> bool:
+        return self.role in (self.Role.HSE_MANAGER, self.Role.HSE_ENGINEER)
 
     @property
     def is_account_usable(self) -> bool:

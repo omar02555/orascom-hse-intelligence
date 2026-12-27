@@ -20,7 +20,18 @@ class ActivityQuerySet(models.QuerySet):
             return self.none()
         if getattr(user, "is_hse_manager", False):
             return self
-        return self.filter(engineer=user)
+        from django.db.models import Q
+
+        if getattr(user, "is_site_engineer", False):
+            return self.filter(
+                Q(shares__participants__user=user)
+                | Q(workflow_actions__participants__user=user)
+            ).distinct()
+        return self.filter(
+            Q(engineer=user)
+            | Q(shares__participants__user=user)
+            | Q(workflow_actions__participants__user=user)
+        ).distinct()
 
 
 class Activity(models.Model):

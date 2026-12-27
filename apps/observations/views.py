@@ -145,7 +145,7 @@ def dispatch_safety_analysis_safely(
 
 def _get_accessible_activity_or_403(request, pk):
     activity = get_object_or_404(Activity.objects.select_related("engineer"), pk=pk)
-    if not request.user.is_hse_manager and activity.engineer_id != request.user.id:
+    if not Activity.objects.for_user(request.user).filter(pk=activity.pk).exists():
         log_audit_event(
             action="UNAUTHORIZED_ACTIVITY_ACCESS_DENIED",
             actor=request.user,
@@ -492,6 +492,50 @@ def activity_detail_view(request, pk):
     near_miss_report = getattr(activity, "near_miss_report", None)
     detection_ctx = _build_detection_payload(activity, payload, lang)
 
+    from apps.accounts.models import CustomUser
+    from apps.workflows.models import (
+        CorrectiveActionItem,
+        RaciRole,
+        WorkflowAttachment,
+        WorkflowComment,
+        WorkflowModule,
+        WorkflowTimelineEvent,
+    )
+
+    collab_shares = activity.shares.select_related("shared_by").prefetch_related(
+        "participants__user"
+    )[:20]
+    collab_actions = activity.workflow_actions.prefetch_related("participants__user")[:20]
+    collab_comments = WorkflowComment.objects.filter(
+        module=WorkflowModule.OBSERVATION, record_id=str(activity.id)
+    ).select_related("author")[:40]
+    collab_attachments = WorkflowAttachment.objects.filter(
+        module=WorkflowModule.OBSERVATION, record_id=str(activity.id)
+    ).select_related("uploaded_by")[:30]
+    collab_timeline = WorkflowTimelineEvent.objects.filter(
+        module=WorkflowModule.OBSERVATION, record_id=str(activity.id)
+    ).select_related("actor")[:30]
+    collab_users = (
+        CustomUser.objects.filter(
+            account_status=CustomUser.AccountStatus.ACTIVE, is_active=True
+        ).order_by("role", "full_name")
+        if request.user.is_hse_staff
+        else CustomUser.objects.none()
+    )
+
+    from apps.notifications.services import get_contextual_email_history
+
+    contextual_email_logs = (
+        get_contextual_email_history(
+            module=WorkflowModule.OBSERVATION,
+            record_id=str(activity.id),
+            action_refs=[a.reference_number for a in collab_actions],
+            action_record_ids=[str(a.id) for a in collab_actions],
+        )
+        if request.user.is_hse_manager
+        else []
+    )
+
     return render(
         request,
         "observations/detail.html",
@@ -499,6 +543,16 @@ def activity_detail_view(request, pk):
             "activity": activity,
             "payload": payload,
             "is_manager_view": is_manager_view,
+            "contextual_email_logs": contextual_email_logs,
+            "webhook_configured": bool((settings.EMAIL_WEBHOOK_SECRET or "").strip()),
+            "collab_shares": collab_shares,
+            "collab_actions": collab_actions,
+            "collab_comments": collab_comments,
+            "collab_attachments": collab_attachments,
+            "collab_timeline": collab_timeline,
+            "collab_users": collab_users,
+            "collab_raci_roles": RaciRole.choices,
+            "collab_priorities": CorrectiveActionItem.Priority.choices,
             "media_items": media_items,
             "selected_actions": selected_actions,
             "reviews": reviews,

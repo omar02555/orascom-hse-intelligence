@@ -49,6 +49,11 @@ INSTALLED_APPS = [
     "apps.hazid.apps.HazidConfig",
     "apps.hazop.apps.HazopConfig",
     "apps.station_diagrams.apps.StationDiagramsConfig",
+    "apps.workflows.apps.WorkflowsConfig",
+    "apps.simops.apps.SimopsConfig",
+    "apps.chemical_safety.apps.ChemicalSafetyConfig",
+    "apps.ptw.apps.PtwConfig",
+    "apps.environmental_audit.apps.EnvironmentalAuditConfig",
 ]
 
 MIDDLEWARE = [
@@ -219,3 +224,20 @@ GEMINI_STANDARDS_EXTERNAL_AUTHORIZED = (
     os.getenv("GEMINI_STANDARDS_EXTERNAL_AUTHORIZED", "false").strip().lower() == "true"
 )
 HSE_AI_MODE = os.getenv("HSE_AI_MODE", "mock").strip().lower()
+
+# Email & Notification Delivery (never expose credentials in templates or logs)
+EMAIL_BACKEND = os.getenv(
+    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").strip().lower() == "true"
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "false").strip().lower() == "true"
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "15"))
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "hse-notifications@orascom-hse.local")
+EMAIL_SENDER_NAME = os.getenv("EMAIL_SENDER_NAME", "ORASCOM HSE Intelligence")
+APP_BASE_URL = os.getenv("APP_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+EMAIL_WEBHOOK_SECRET = os.getenv("EMAIL_WEBHOOK_SECRET", "")
+NCR_EMAIL_ATTACH_PDF = os.getenv("NCR_EMAIL_ATTACH_PDF", "true").strip().lower() == "true"

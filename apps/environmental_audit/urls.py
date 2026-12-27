@@ -1,0 +1,53 @@
+from django.urls import path
+
+from .views import (
+    env_add_finding_view,
+    env_attachment_view,
+    env_comment_view,
+    env_create_view,
+    env_delete_finding_photo_view,
+    env_detail_view,
+    env_export_excel_view,
+    env_export_pdf_view,
+    env_field_new_view,
+    env_finding_photo_proxy_view,
+    env_index_view,
+    env_manager_review_action_view,
+    env_manager_review_queue_view,
+    env_ncr_pdf_preview_view,
+    env_ncr_version_download_view,
+    env_regenerate_ncr_pdf_view,
+    env_response_photo_proxy_view,
+    env_save_response_view,
+    env_submit_ncr_view,
+    env_templates_view,
+    env_transition_view,
+    env_upload_finding_photos_view,
+)
+
+app_name = "environmental_audit"
+
+urlpatterns = [
+    path("", env_index_view, name="index"),
+    path("field/new/", env_field_new_view, name="field_new"),
+    path("manager-review/", env_manager_review_queue_view, name="manager_review_queue"),
+    path("create/", env_create_view, name="create"),
+    path("templates/", env_templates_view, name="templates"),
+    path("export/excel/", env_export_excel_view, name="export_excel"),
+    path("export/pdf/", env_export_pdf_view, name="export_pdf"),
+    path("responses/<uuid:response_id>/photo/", env_response_photo_proxy_view, name="response_photo"),
+    path("finding-photos/<uuid:photo_id>/", env_finding_photo_proxy_view, name="finding_photo"),
+    path("finding-photos/<uuid:photo_id>/delete/", env_delete_finding_photo_view, name="delete_finding_photo"),
+    path("ncr-versions/<uuid:version_id>/download/", env_ncr_version_download_view, name="ncr_version_download"),
+    path("<uuid:pk>/", env_detail_view, name="detail"),
+    path("<uuid:pk>/item/<uuid:item_id>/", env_save_response_view, name="save_response"),
+    path("<uuid:pk>/finding/", env_add_finding_view, name="add_finding"),
+    path("<uuid:pk>/finding/<uuid:finding_id>/photos/", env_upload_finding_photos_view, name="upload_finding_photos"),
+    path("<uuid:pk>/ncr-pdf/preview/", env_ncr_pdf_preview_view, name="ncr_pdf_preview"),
+    path("<uuid:pk>/ncr-pdf/regenerate/", env_regenerate_ncr_pdf_view, name="ncr_pdf_regenerate"),
+    path("<uuid:pk>/submit-ncr/", env_submit_ncr_view, name="submit_ncr"),
+    path("<uuid:pk>/manager-review/", env_manager_review_action_view, name="manager_review_action"),
+    path("<uuid:pk>/transition/", env_transition_view, name="transition"),
+    path("<uuid:pk>/comment/", env_comment_view, name="comment"),
+    path("<uuid:pk>/attachment/", env_attachment_view, name="attachment"),
+]

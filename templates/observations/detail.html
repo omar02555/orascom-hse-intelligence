@@ -473,6 +473,150 @@
     <button type="submit" class="secondary">Record Revision</button>
   </form>
 </div>
+
+<!-- SHARED COLLABORATION, RACI ACTIONS, EVIDENCE & TIMELINE -->
+<div class="card">
+  <p class="eyebrow">{% tr "COLLABORATION & ACTION TRACKING" %}</p>
+  <h2>{% tr "Share, Site Engineers, Corrective Actions & Timeline" %}</h2>
+
+  <div class="grid-2" style="margin-bottom:16px;">
+    <div class="step-checklist">
+      <h3 style="margin-top:0;">{% tr "Shared With" %}</h3>
+      {% for s in collab_shares %}
+        <p class="small">
+          <strong>{{ s.shared_by.full_name }}</strong> ({{ s.created_at|date:"Y-m-d H:i" }}):
+          {% for sp in s.participants.all %}
+            <span class="badge">{{ sp.user.full_name }} · {{ sp.raci_role }}</span>
+          {% endfor %}
+          {% if s.message %}<br><span class="muted">{{ s.message }}</span>{% endif %}
+        </p>
+      {% empty %}
+        <p class="small muted">{% tr "Not yet shared with other engineers." %}</p>
+      {% endfor %}
+
+      {% if request.user.is_hse_staff %}
+      <form method="post" action="{% url 'workflows:share_observation' activity_id=activity.id %}" style="margin-top:10px;">
+        {% csrf_token %}
+        <label class="form-field">{% tr "Select Recipients" %}
+          <select name="recipient_ids" multiple size="4" required>
+            {% for u in collab_users %}
+              <option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>
+            {% endfor %}
+          </select>
+        </label>
+        <div class="grid-2">
+          <label class="form-field">{% tr "RACI Role" %}
+            <select name="raci_role">
+              {% for val, label in collab_raci_roles %}
+                <option value="{{ val }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="form-field">{% tr "Due Date (optional)" %}
+            <input type="date" name="due_date">
+          </label>
+        </div>
+        <label class="form-field">{% tr "Message" %}
+          <input type="text" name="message" placeholder="Brief coordination note...">
+        </label>
+        <button type="submit" class="secondary">{% tr "Share Observation" %}</button>
+      </form>
+      {% endif %}
+    </div>
+
+    <div class="step-checklist">
+      <h3 style="margin-top:0;">{% tr "Linked Corrective Actions (RACI)" %}</h3>
+      {% for ca in collab_actions %}
+        <p class="small">
+          <a href="{% url 'workflows:action_detail' pk=ca.id %}"><strong>{{ ca.reference_number }}</strong></a>
+          — {{ ca.title }} <span class="badge">{{ ca.get_status_display }}</span>
+        </p>
+      {% empty %}
+        <p class="small muted">{% tr "No linked RACI corrective actions yet." %}</p>
+      {% endfor %}
+
+      {% if request.user.is_hse_staff %}
+      <form method="post" action="{% url 'workflows:action_create' %}" style="margin-top:10px;">
+        {% csrf_token %}
+        <input type="hidden" name="source_module" value="OBSERVATION">
+        <input type="hidden" name="source_record_id" value="{{ activity.id }}">
+        <input type="hidden" name="next" value="{% url 'observations:detail' pk=activity.id %}">
+        <label class="form-field">{% tr "Action Title" %}
+          <input type="text" name="title" required minlength="3" placeholder="e.g., Install compliant guardrail at bay 4">
+        </label>
+        <div class="grid-2">
+          <label class="form-field">{% tr "Priority" %}
+            <select name="priority">
+              {% for val, label in collab_priorities %}
+                <option value="{{ val }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="form-field">{% tr "Due Date" %}
+            <input type="date" name="due_date">
+          </label>
+        </div>
+        <label class="form-field">{% tr "Responsible Engineer(s)" %}
+          <select name="raci_responsible" multiple size="3">
+            {% for u in collab_users %}
+              <option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="primary">{% tr "Create & Assign Action" %}</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="step-checklist">
+      <h3 style="margin-top:0;">{% tr "Discussion & Comments" %}</h3>
+      {% for c in collab_comments %}
+        <p class="small"><strong>{{ c.author.full_name }}</strong> <span class="muted">({{ c.created_at|date:"Y-m-d H:i" }})</span>: {{ c.body }}</p>
+      {% empty %}
+        <p class="small muted">{% tr "No comments yet." %}</p>
+      {% endfor %}
+      <form method="post" action="{% url 'workflows:observation_comment' activity_id=activity.id %}" style="margin-top:8px;">
+        {% csrf_token %}
+        <label class="form-field">{% tr "Add Comment" %}
+          <textarea name="body" rows="2" required placeholder="Write a comment or follow-up update..."></textarea>
+        </label>
+        <button type="submit" class="secondary">{% tr "Post Comment" %}</button>
+      </form>
+    </div>
+
+    <div class="step-checklist">
+      <h3 style="margin-top:0;">{% tr "Supporting Evidence Attachments" %}</h3>
+      {% for att in collab_attachments %}
+        <p class="small">
+          <a href="{% url 'workflows:download_attachment' attachment_id=att.id %}"><strong>{{ att.original_filename }}</strong></a>
+          <span class="muted">({{ att.uploaded_by.full_name }} · {{ att.uploaded_at|date:"Y-m-d H:i" }})</span>
+        </p>
+      {% empty %}
+        <p class="small muted">{% tr "No additional private attachments uploaded." %}</p>
+      {% endfor %}
+      <form method="post" action="{% url 'workflows:observation_attachment' activity_id=activity.id %}" enctype="multipart/form-data" style="margin-top:8px;">
+        {% csrf_token %}
+        <label class="form-field">{% tr "Upload Private Attachment" %}
+          <input type="file" name="file" required>
+        </label>
+        <button type="submit" class="secondary">{% tr "Upload Evidence" %}</button>
+      </form>
+    </div>
+  </div>
+
+  {% if collab_timeline %}
+  <div style="margin-top:14px;">
+    <h4>{% tr "Collaboration Timeline" %}</h4>
+    {% for ev in collab_timeline %}
+      <p class="small muted" style="margin:3px 0;">{{ ev.created_at|date:"Y-m-d H:i" }} — <strong>{{ ev.event_type }}</strong>: {{ ev.summary }}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+{% include "notifications/partials/email_history_card.html" %}
 {% endblock %}
 
 {% block extra_scripts %}

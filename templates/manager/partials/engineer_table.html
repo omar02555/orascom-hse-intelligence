@@ -4,6 +4,7 @@
       <tr>
         <th>Full Name</th>
         <th>Email</th>
+        <th>Role</th>
         <th>Status</th>
         <th>1st-Login PW Change</th>
         <th>Activities</th>
@@ -17,6 +18,7 @@
       <tr>
         <td><strong>{{ eng.full_name }}</strong></td>
         <td>{{ eng.email }}</td>
+        <td><span class="badge {% if eng.role == 'SITE_ENGINEER' %}badge-pending{% else %}badge-active{% endif %}">{{ eng.get_role_display }}</span></td>
         <td>
           {% if eng.account_status == "ACTIVE" %}
             <span class="badge badge-active">ACTIVE</span>
@@ -37,7 +39,7 @@
         <td><a href="{% url 'manager:engineer_detail' pk=eng.id %}" class="secondary" style="padding:6px 12px;font-size:12px;">Manage</a></td>
       </tr>
       {% empty %}
-      <tr><td colspan="8" class="muted">No HSE Engineer accounts match the current filter.</td></tr>
+      <tr><td colspan="9" class="muted">No engineer accounts match the current filter.</td></tr>
       {% endfor %}
     </tbody>
   </table>

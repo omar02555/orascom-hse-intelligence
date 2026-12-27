@@ -19,6 +19,14 @@
       <input id="q-input" type="search" name="q" value="{{ query }}" placeholder="Filter engineers...">
     </label>
     <label class="form-field">
+      {% tr "Role" %}
+      <select name="role">
+        <option value="">All Roles</option>
+        <option value="HSE_ENGINEER" {% if role_filter == "HSE_ENGINEER" %}selected{% endif %}>HSE Engineer</option>
+        <option value="SITE_ENGINEER" {% if role_filter == "SITE_ENGINEER" %}selected{% endif %}>Site Engineer</option>
+      </select>
+    </label>
+    <label class="form-field">
       {% tr "Account Status" %}
       <select name="status">
         <option value="">{% tr "All Statuses" %}</option>

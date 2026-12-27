@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Notifications" %} — {% tr "ORASCOM HSE Intelligence" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "SYSTEM ALERTS" %}</p>
+    <h1>{% tr "Notifications" %}</h1>
+    <p class="muted">{% tr "Unread" %}: <strong>{{ unread_count }}</strong></p>
+  </div>
+  <div class="actions-row">
+    {% if unread_count %}
+    <form method="post" action="{% url 'notifications:mark_all_read' %}">
+      {% csrf_token %}
+      <button type="submit" class="secondary">{% tr "Mark All Read" %}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" class="filter-bar">
+    <label class="form-field">
+      {% tr "Status" %}
+      <select name="filter">
+        <option value="">{% tr "All" %}</option>
+        <option value="unread" {% if filter_mode == "unread" %}selected{% endif %}>{% tr "Unread Only" %}</option>
+      </select>
+    </label>
+    <label class="form-field">
+      {% tr "Event Type" %}
+      <select name="event_type">
+        <option value="">{% tr "All Events" %}</option>
+        {% for val, label in event_types %}
+          <option value="{{ val }}" {% if event_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="secondary">{% tr "Filter" %}</button>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% tr "Event" %}</th>
+          <th>{% tr "Title" %}</th>
+          <th>{% tr "Message" %}</th>
+          <th>{% tr "Time" %}</th>
+          <th>{% tr "Actions" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in notifications_list %}
+        <tr {% if not item.is_read %}style="background:#eff6ff;"{% endif %}>
+          <td><span class="badge {% if not item.is_read %}badge-pending{% else %}badge-active{% endif %}">{{ item.get_event_type_display }}</span></td>
+          <td><strong>{{ item.title }}</strong></td>
+          <td class="small">{{ item.message|truncatechars:140 }}</td>
+          <td class="small muted">{{ item.created_at|date:"Y-m-d H:i" }}</td>
+          <td>
+            <div class="actions-row">
+              {% if item.link_url %}
+                <a href="{{ item.link_url }}" class="secondary" style="padding:5px 10px;font-size:12px;">{% tr "Open" %}</a>
+              {% endif %}
+              {% if not item.is_read %}
+                <form method="post" action="{% url 'notifications:mark_read' pk=item.id %}">
+                  {% csrf_token %}
+                  <button type="submit" class="primary" style="padding:5px 10px;font-size:12px;">{% tr "Mark Read" %}</button>
+                </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="muted">{% tr "No notifications match the current filter." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% include "notifications/partials/email_history_card.html" %}
+{% endblock %}

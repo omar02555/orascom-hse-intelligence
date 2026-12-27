@@ -1,0 +1,10 @@
+{{ sender_name }}
+========================================
+{{ title }}
+{% if related_action_reference %}Reference: {{ related_action_reference }}
+{% endif %}
+{{ message }}
+
+Open in platform: {{ action_url }}
+
+Note: For security, confidential documents and attachments are not emailed directly. Please sign in to view full details.

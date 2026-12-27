@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{{ record.reference_number }} — {% tr "Chemical Safety" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "CHEMICAL SAFETY" %} · {{ record.reference_number }}</p>
+    <h1>{{ record.chemical_name }}</h1>
+    <p class="muted">CAS: {{ record.cas_number|default:"Not recorded" }} · <span class="badge {% if record.status == 'ACTIVE' or record.status == 'APPROVED_FOR_USE' %}badge-active{% elif record.status == 'SUSPENDED' or record.status == 'WITHDRAWN' %}badge-suspended{% else %}badge-pending{% endif %}">{{ record.get_status_display }}</span></p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'chemical_safety:edit' pk=record.id %}" class="secondary">{% tr "Edit" %}</a>
+    <a href="{% url 'chemical_safety:index' %}" class="secondary">← {% tr "Back to Chemical Safety" %}</a>
+  </div>
+</div>
+
+{% if not matrix_active %}
+<div class="callout warn"><strong>{% tr "Risk Scoring Notice" %}:</strong> Company Risk Matrix scoring is currently <code>PENDING_CONTROLLED_COPY_VERIFICATION</code>. Qualitative chemical assessments are recorded without invented numeric scores.</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Chemical Profile & GHS Summary" %}</h3>
+    <p class="small"><strong>{% tr "Trade Name" %}:</strong> {{ record.trade_name|default:"—" }} · <strong>{% tr "Supplier" %}:</strong> {{ record.manufacturer_supplier|default:"—" }}</p>
+    <p class="small"><strong>{% tr "State" %}:</strong> {{ record.get_physical_state_display }} · <strong>{% tr "Quantity" %}:</strong> {{ record.quantity|default:"—" }} {{ record.unit }}</p>
+    <p class="small"><strong>{% tr "Storage" %}:</strong> {{ record.storage_location|default:"—" }} ({{ record.department_area|default:"—" }})</p>
+    <p class="small"><strong>{% tr "GHS Classification" %}:</strong> {{ record.ghs_classification|default:"Pending verified SDS review" }}</p>
+    <p class="small"><strong>{% tr "Hazard Statements" %}:</strong> {{ record.hazard_statements|default:"—" }}</p>
+    <p class="small"><strong>{% tr "Required PPE" %}:</strong> {{ record.required_ppe|default:"—" }}</p>
+    <p class="small"><strong>{% tr "Emergency Response" %}:</strong> {{ record.emergency_response|default:"—" }}</p>
+    {% if next_statuses %}
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+    <form method="post" action="{% url 'chemical_safety:transition' pk=record.id %}" class="actions-row">
+      {% csrf_token %}
+      <select name="target_status">
+        {% for val, label in next_statuses %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="primary">{% tr "Update Status" %}</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>{% tr "Safety Data Sheets (SDS)" %}</h3>
+    {% for sds in sds_list %}
+      <p class="small">
+        <a href="{% url 'chemical_safety:download_sds' sds_id=sds.id %}"><strong>Rev {{ sds.revision }} — {{ sds.original_filename }}</strong></a>
+        <span class="badge">{{ sds.get_review_status_display }}</span>
+        <br><span class="muted">Issue: {{ sds.issue_date|date:"Y-m-d"|default:"—" }} · Review: {{ sds.review_date|date:"Y-m-d"|default:"—" }} · SHA-256: <code>{{ sds.sha256|slice:":12" }}…</code></span>
+      </p>
+    {% empty %}
+      <p class="small muted">{% tr "No SDS uploaded yet." %}</p>
+    {% endfor %}
+    <hr style="border:0;border-top:1px solid var(--line);margin:12px 0;">
+    <form method="post" action="{% url 'chemical_safety:upload_sds' pk=record.id %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="grid-2">
+        <label class="form-field">{% tr "SDS Revision" %}<input type="text" name="revision" required placeholder="Rev 01"></label>
+        <label class="form-field">{% tr "Supplier" %}<input type="text" name="supplier"></label>
+      </div>
+      <div class="grid-2">
+        <label class="form-field">{% tr "Issue Date" %}<input type="date" name="issue_date"></label>
+        <label class="form-field">{% tr "Next Review Date" %}<input type="date" name="review_date"></label>
+      </div>
+      <label class="form-field">{% tr "SDS PDF / Image" %}<input type="file" name="file" required></label>
+      <button type="submit" class="secondary">{% tr "Upload SDS" %}</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Chemical Risk Assessments" %}</h3>
+    {% for ra in risk_assessments %}
+      <div class="step-checklist" style="margin-bottom:10px;">
+        <p class="small"><strong>{{ ra.task_and_conditions }}</strong> · <span class="badge badge-pending">{{ ra.scoring_status }}</span></p>
+        <p class="small muted">Safeguards: {{ ra.existing_safeguards|default:"—" }} | Additional: {{ ra.additional_controls|default:"—" }}</p>
+      </div>
+    {% empty %}
+      <p class="small muted">{% tr "No chemical risk assessments recorded yet." %}</p>
+    {% endfor %}
+    <form method="post" action="{% url 'chemical_safety:add_risk_assessment' pk=record.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Task & Use Conditions" %}<textarea name="task_and_conditions" rows="2" required></textarea></label>
+      <label class="form-field">{% tr "Exposure Potential" %}<input type="text" name="exposure_potential"></label>
+      <label class="form-field">{% tr "Existing Safeguards" %}<input type="text" name="existing_safeguards"></label>
+      <label class="form-field">{% tr "Required Additional Controls" %}<input type="text" name="additional_controls"></label>
+      <button type="submit" class="secondary">{% tr "Save Risk Assessment" %}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>{% tr "Storage Compatibility Reviews" %}</h3>
+    <p class="small muted">{% tr "Compatibility verdicts require cited authoritative SDS data; otherwise records default to manual review / insufficient data." %}</p>
+    {% for cr in compat_reviews %}
+      <p class="small">
+        <strong>{{ cr.chemical_a.chemical_name }}</strong> + <strong>{{ cr.chemical_b.chemical_name }}</strong>
+        <span class="badge {% if cr.verdict == 'SEGREGATE_PER_SDS' %}badge-suspended{% elif cr.verdict == 'COMPATIBLE_PER_SDS' %}badge-active{% else %}badge-pending{% endif %}">{{ cr.get_verdict_display }}</span>
+        {% if cr.reference_source %}<br><span class="muted">Ref: {{ cr.reference_source }}</span>{% endif %}
+      </p>
+    {% empty %}
+      <p class="small muted">{% tr "No compatibility reviews recorded." %}</p>
+    {% endfor %}
+    <form method="post" action="{% url 'chemical_safety:add_compatibility' pk=record.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Compare With Chemical" %}
+        <select name="chemical_b_id" required>
+          {% for ch in other_chemicals %}<option value="{{ ch.id }}">{{ ch.chemical_name }} ({{ ch.reference_number }})</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Verdict" %}
+        <select name="verdict">
+          {% for val, label in verdicts %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Authoritative SDS / Reference Source" %}<input type="text" name="reference_source" placeholder="Required for Compatible/Segregate verdicts"></label>
+      <label class="form-field">{% tr "Notes" %}<textarea name="notes" rows="2"></textarea></label>
+      <button type="submit" class="secondary">{% tr "Record Compatibility Review" %}</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>{% tr "Comments" %}</h3>
+    {% for c in comments %}<p class="small"><strong>{{ c.author.full_name }}</strong>: {{ c.body }}</p>{% empty %}<p class="small muted">{% tr "No comments yet." %}</p>{% endfor %}
+    <form method="post" action="{% url 'chemical_safety:comment' pk=record.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Comment" %}<textarea name="body" rows="2" required></textarea></label>
+      <button type="submit" class="secondary">{% tr "Post Comment" %}</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>{% tr "Private Attachments" %}</h3>
+    {% for att in attachments %}<p class="small"><a href="{% url 'workflows:download_attachment' attachment_id=att.id %}"><strong>{{ att.original_filename }}</strong></a></p>{% empty %}<p class="small muted">{% tr "No attachments yet." %}</p>{% endfor %}
+    <form method="post" action="{% url 'chemical_safety:attachment' pk=record.id %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <label class="form-field">{% tr "File" %}<input type="file" name="file" required></label>
+      <button type="submit" class="secondary">{% tr "Upload" %}</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

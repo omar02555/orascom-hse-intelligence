@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{% tr "Permit Types" %} — {% tr "Permit to Work (PTW)" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "PTW CONFIGURATION" %}</p>
+    <h1>{% tr "Configurable Permit Types" %}</h1>
+    <p class="muted">{% tr "Seeded categories are draft configurable templates until verified against approved company procedures." %}</p>
+  </div>
+  <a href="{% url 'ptw:index' %}" class="secondary">← {% tr "Back to PTW" %}</a>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{% tr "Code" %}</th><th>{% tr "Name" %}</th><th>{% tr "Gas Test" %}</th><th>{% tr "LOTO" %}</th><th>{% tr "Default PPE" %}</th><th>{% tr "Status" %}</th></tr></thead>
+      <tbody>
+        {% for pt in permit_types %}
+        <tr>
+          <td><code>{{ pt.code }}</code></td>
+          <td><strong>{{ pt.name }}</strong></td>
+          <td>{{ pt.requires_gas_test|yesno:"Yes,No" }}</td>
+          <td>{{ pt.requires_loto|yesno:"Yes,No" }}</td>
+          <td class="small">{{ pt.default_required_ppe }}</td>
+          <td><span class="badge badge-pending">{{ pt.approval_status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card" style="max-width:640px;">
+  <h3>{% tr "Add / Update Permit Type" %}</h3>
+  <form method="post">
+    {% csrf_token %}
+    <div class="grid-2">
+      <label class="form-field">{% tr "Code" %}<input type="text" name="code" required placeholder="RADIOGRAPHY"></label>
+      <label class="form-field">{% tr "Name" %}<input type="text" name="name" required placeholder="Radiography Work"></label>
+    </div>
+    <label class="form-field">{% tr "Default PPE" %}<input type="text" name="default_required_ppe"></label>
+    <div class="grid-2">
+      <label class="form-field"><input type="checkbox" name="requires_gas_test"> {% tr "Requires Gas Test" %}</label>
+      <label class="form-field"><input type="checkbox" name="requires_loto"> {% tr "Requires LOTO" %}</label>
+    </div>
+    <button type="submit" class="primary">{% tr "Save Permit Type" %}</button>
+  </form>
+</div>
+{% endblock %}

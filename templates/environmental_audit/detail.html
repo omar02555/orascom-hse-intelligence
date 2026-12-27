@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+{% load hse_i18n %}
+{% block title %}{{ audit.ncr_reference|default:audit.reference_number }} — {% tr "Environmental NCR" %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{% tr "ENVIRONMENTAL FIELD INSPECTION & NCR" %} · {{ audit.reference_number }}{% if audit.ncr_reference %} · <strong>{{ audit.ncr_reference }}</strong>{% endif %}</p>
+    <h1>{{ audit.title }}</h1>
+    <p class="muted">
+      {{ audit.project_site|default:audit.audit_location }}
+      {% if audit.station_facility %} · {{ audit.station_facility }}{% endif %}
+      · {% tr "Auditor" %}: <strong>{{ audit.auditor.full_name }}</strong>
+      · <span class="badge {% if audit.status == 'VERIFIED' or audit.status == 'CLOSED' %}badge-active{% elif audit.status == 'RETURNED_FOR_REVISION' or audit.status == 'REJECTED' %}badge-suspended{% else %}badge-pending{% endif %}">{{ audit.get_status_display }}</span>
+      {% if audit.is_overdue %}<span class="badge badge-suspended">OVERDUE</span>{% endif %}
+    </p>
+  </div>
+  <div class="actions-row">
+    <a href="{% url 'environmental_audit:ncr_pdf_preview' pk=audit.id %}" target="_blank" class="secondary">{% tr "Preview NCR PDF (F-HSE-0003)" %}</a>
+    {% if audit.is_editable_by_auditor %}
+      <form method="post" action="{% url 'environmental_audit:submit_ncr' pk=audit.id %}">
+        {% csrf_token %}
+        <button type="submit" class="primary">{% tr "SUBMIT NCR REPORT" %}</button>
+      </form>
+    {% endif %}
+    <a href="{% url 'environmental_audit:index' %}" class="secondary">← {% tr "Back" %}</a>
+  </div>
+</div>
+
+<!-- INSPECTION SUMMARY & NCR VERSIONS -->
+<div class="grid-2">
+  <div class="card">
+    <h3 style="margin-top:0;">{% tr "Inspection Details" %}</h3>
+    <p class="small"><strong>{% tr "Date / Time" %}:</strong> {{ audit.inspection_date|date:"Y-m-d" }} {{ audit.inspection_time|time:"H:i"|default:"" }}</p>
+    <p class="small"><strong>{% tr "Location / Area" %}:</strong> {{ audit.audit_location }}</p>
+    <p class="small"><strong>{% tr "Contractor / Auditee" %}:</strong> {{ audit.auditee_contractor|default:"—" }} · <strong>{% tr "Department" %}:</strong> {{ audit.department|default:"—" }}</p>
+    <p class="small"><strong>{% tr "Type" %}:</strong> {{ audit.get_inspection_type_display }}</p>
+    {% if audit.summary_notes %}<p class="small muted">{{ audit.summary_notes }}</p>{% endif %}
+    {% if audit.manager_decision_notes %}
+      <div class="callout warn" style="margin-top:10px;">
+        <strong>{% tr "HSE Manager Notes" %}:</strong> {{ audit.manager_decision_notes }}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">{% tr "Official NCR PDF Versions (Form F-HSE-0003 Rev. 07)" %}</h3>
+    {% for v in ncr_versions %}
+      <p class="small">
+        <a href="{% url 'environmental_audit:ncr_version_download' version_id=v.id %}"><strong>{{ v.ncr_reference }} — v{{ v.version_number }}</strong></a>
+        {% if v.is_submitted_snapshot %}<span class="badge badge-active">Submitted Snapshot</span>{% endif %}
+        <br><span class="muted">{{ v.generated_at|date:"Y-m-d H:i" }} by {{ v.generated_by.full_name }} · SHA-256: <code>{{ v.sha256|slice:":12" }}…</code></span>
+        {% if v.revision_reason %}<br><span class="muted">{{ v.revision_reason }}</span>{% endif %}
+      </p>
+    {% empty %}
+      <p class="small muted">{% tr "No immutable PDF version saved yet. Preview is available anytime; submitting creates the official versioned snapshot." %}</p>
+    {% endfor %}
+    {% if audit.ncr_reference %}
+    <form method="post" action="{% url 'environmental_audit:ncr_pdf_regenerate' pk=audit.id %}" class="actions-row" style="margin-top:10px;">
+      {% csrf_token %}
+      <input type="text" name="revision_reason" placeholder="Reason for new traceable PDF revision..." required style="flex:1;min-width:180px;">
+      <button type="submit" class="secondary">{% tr "Generate New Revision" %}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<!-- MANUAL NON-CONFORMANCE FINDINGS + EVIDENCE PHOTOS -->
+<div class="card">
+  <div class="card-head">
+    <div>
+      <p class="eyebrow" style="margin:0;">{% tr "MANUAL AUDITOR FINDINGS (NO AI PRE-FILL)" %}</p>
+      <h3 style="margin:2px 0 0;">{% tr "Non-Conformance Findings & Photographic Evidence" %} ({{ findings|length }})</h3>
+    </div>
+  </div>
+
+  {% for f in findings %}
+  <div class="step-checklist" style="margin-bottom:14px;">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;">
+      <h4 style="margin:0;">{{ f.reference_number }}{% if f.title %} — {{ f.title }}{% endif %}</h4>
+      <div class="actions-row">
+        <span class="badge {% if f.severity == 'SERIOUS' or f.severity == 'MAJOR' %}badge-suspended{% else %}badge-pending{% endif %}">{{ f.get_severity_display }}</span>
+        <span class="badge">{{ f.get_environmental_aspect_display }}</span>
+        <span class="badge {% if f.status == 'VERIFIED_CLOSED' %}badge-active{% else %}badge-pending{% endif %}">{{ f.get_status_display }}</span>
+      </div>
+    </div>
+    <p class="small" style="margin:8px 0 4px;"><strong>{% tr "Exact Location" %}:</strong> {{ f.exact_location|default:audit.audit_location }} · <strong>{% tr "Due Date" %}:</strong> {{ f.due_date|date:"Y-m-d"|default:"—" }}</p>
+    {% if f.applicable_requirement %}<p class="small" style="margin:4px 0;"><strong>{% tr "Applicable Requirement / Procedure" %}:</strong> {{ f.applicable_requirement }}</p>{% endif %}
+    {% if f.observed_condition %}<p class="small" style="margin:4px 0;"><strong>{% tr "Observed Condition" %}:</strong> {{ f.observed_condition }}</p>{% endif %}
+    <p class="small" style="margin:4px 0;color:#b91c1c;"><strong>{% tr "Non-Conformity Description" %}:</strong> {{ f.description }}</p>
+    {% if f.immediate_action_taken %}<p class="small" style="margin:4px 0;"><strong>{% tr "Immediate Action Taken" %}:</strong> {{ f.immediate_action_taken }}</p>{% endif %}
+    <p class="small" style="margin:4px 0;"><strong>{% tr "Required Corrective Action" %}:</strong> {{ f.required_corrective_action|default:"—" }}</p>
+    <p class="small" style="margin:4px 0;">
+      <strong>{% tr "Responsible" %}:</strong> {{ f.responsible_user.full_name|default:"—" }} ({{ f.responsible_department|default:"—" }}) ·
+      <strong>{% tr "Accountable" %}:</strong> {{ f.accountable_reviewer.full_name|default:"—" }}
+      {% if f.linked_action %} · <a href="{% url 'workflows:action_detail' pk=f.linked_action.id %}"><strong>CAPA {{ f.linked_action.reference_number }}</strong> ({{ f.linked_action.get_status_display }})</a>{% endif %}
+    </p>
+
+    <div class="ncr-photo-grid" style="margin-top:10px;">
+      {% for ph in f.photos.all %}
+        <div class="ncr-photo-thumb">
+          <a href="{% url 'environmental_audit:finding_photo' photo_id=ph.id %}" target="_blank">
+            <img src="{% url 'environmental_audit:finding_photo' photo_id=ph.id %}" alt="{{ ph.caption|default:ph.original_filename }}">
+          </a>
+          <div class="small muted">{{ ph.caption|default:ph.original_filename|truncatechars:28 }}</div>
+          {% if audit.is_editable_by_auditor %}
+          <form method="post" action="{% url 'environmental_audit:delete_finding_photo' photo_id=ph.id %}">
+            {% csrf_token %}
+            <button type="submit" class="quiet small" style="color:#b91c1c;">{% tr "Remove" %}</button>
+          </form>
+          {% endif %}
+        </div>
+      {% empty %}
+        <p class="small muted">{% tr "No evidence photos attached yet." %}</p>
+      {% endfor %}
+    </div>
+
+    {% if audit.is_editable_by_auditor or request.user.is_hse_manager %}
+    <form method="post" action="{% url 'environmental_audit:upload_finding_photos' pk=audit.id finding_id=f.id %}" enctype="multipart/form-data" class="ncr-upload-form" style="margin-top:10px;">
+      {% csrf_token %}
+      <div class="camera-btn-row">
+        <label class="camera-capture-btn">
+          {% tr "TAKE SITE PHOTO" %}
+          <input type="file" name="camera_photos" accept="image/*" capture="environment" multiple data-ncr-photo-input="preview-{{ f.id }}" hidden>
+        </label>
+        <label class="secondary camera-gallery-btn">
+          {% tr "Choose from Gallery" %}
+          <input type="file" name="gallery_photos" accept="image/*" multiple data-ncr-photo-input="preview-{{ f.id }}" hidden>
+        </label>
+        <button type="submit" class="primary">{% tr "Upload Selected Photos" %}</button>
+      </div>
+      <div id="preview-{{ f.id }}" class="ncr-photo-preview-strip"></div>
+      <progress class="ncr-upload-progress" value="0" max="100" hidden></progress>
+    </form>
+    {% endif %}
+  </div>
+  {% empty %}
+  <p class="small muted">{% tr "No findings logged yet. Use the + ADD NEW FINDING form below to capture photos and document non-conformities manually." %}</p>
+  {% endfor %}
+
+  {% if audit.is_editable_by_auditor or request.user.is_hse_manager %}
+  <hr style="border:0;border-top:1px solid var(--line);margin:16px 0;">
+  <h3>{% tr "+ ADD NEW FINDING" %}</h3>
+  <form method="post" action="{% url 'environmental_audit:add_finding' pk=audit.id %}" enctype="multipart/form-data" class="ncr-upload-form">
+    {% csrf_token %}
+    <!-- DIRECT MOBILE CAMERA CAPTURE FIRST -->
+    <div class="callout info" style="margin:0 0 14px;">
+      <strong>{% tr "Step 1 — Evidence Photographs (Direct Camera or Gallery)" %}</strong>
+      <div class="camera-btn-row" style="margin-top:8px;">
+        <label class="camera-capture-btn">
+          {% tr "TAKE SITE PHOTO" %}
+          <input type="file" name="camera_photos" accept="image/*" capture="environment" multiple data-ncr-photo-input="new-finding-preview" hidden>
+        </label>
+        <label class="secondary camera-gallery-btn">
+          {% tr "Choose from Gallery" %}
+          <input type="file" name="gallery_photos" accept="image/*" multiple data-ncr-photo-input="new-finding-preview" hidden>
+        </label>
+      </div>
+      <div id="new-finding-preview" class="ncr-photo-preview-strip"></div>
+      <progress class="ncr-upload-progress" value="0" max="100" hidden></progress>
+    </div>
+
+    <div class="grid-3">
+      <label class="form-field">{% tr "Finding Title" %}<input type="text" name="title" placeholder="Concise manual title..."></label>
+      <label class="form-field">{% tr "Environmental Category" %}
+        <select name="environmental_aspect">{% for val, label in categories %}<option value="{{ val }}">{{ label }}</option>{% endfor %}</select>
+      </label>
+      <label class="form-field">{% tr "Severity / Priority (Manual)" %}
+        <select name="severity">{% for val, label in severities %}<option value="{{ val }}" {% if val == 'MAJOR' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Exact Location" %}<input type="text" name="exact_location" value="{{ audit.audit_location }}"></label>
+      <label class="form-field">{% tr "Applicable Requirement / Standard / Procedure" %}<input type="text" name="applicable_requirement" placeholder="e.g., ISO 14001 clause / HSE-P-XX"></label>
+    </div>
+    <label class="form-field">{% tr "Description of Observed Condition (Manual)" %}<textarea name="observed_condition" rows="2" placeholder="Describe exactly what you physically observed on site..."></textarea></label>
+    <label class="form-field">{% tr "Description of Non-Conformity (Manual — Required)" %}<textarea name="description" rows="2" required placeholder="State why the observed condition is non-compliant..."></textarea></label>
+    <label class="form-field">{% tr "Root Causes (Form F-HSE-0003)" %}
+      <div class="actions-row" style="flex-wrap:wrap;gap:12px;">
+        {% for val, label in root_cause_choices %}
+          <label class="small" style="display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" name="root_causes" value="{{ val }}"> {{ label }}</label>
+        {% endfor %}
+        <input type="text" name="root_cause_other" placeholder="Other (specify)..." style="max-width:220px;">
+      </div>
+    </label>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Immediate Action Taken (if applicable)" %}<textarea name="immediate_action_taken" rows="2"></textarea></label>
+      <label class="form-field">{% tr "Required Corrective Action (Manual — Required)" %}<textarea name="required_corrective_action" rows="2" required placeholder="Define the exact corrective/preventive action required..."></textarea></label>
+    </div>
+    <div class="grid-3">
+      <label class="form-field">{% tr "Responsible Department" %}<input type="text" name="responsible_department"></label>
+      <label class="form-field">{% tr "Responsible Person / Action Owner" %}
+        <select name="responsible_user" required>
+          <option value="">— Select Owner —</option>
+          {% for u in users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Target Completion Date" %}<input type="date" name="due_date" required></label>
+    </div>
+    <div class="grid-2">
+      <label class="form-field">{% tr "Accountable Reviewer" %}
+        <select name="accountable_reviewer">
+          <option value="">—</option>
+          {% for u in users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Concerned Parties (Notify)" %}
+        <select name="concerned_parties" multiple size="3">
+          {% for u in users %}<option value="{{ u.id }}">{{ u.full_name }} ({{ u.get_role_display }})</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="form-field">{% tr "Additional Auditor Comments" %}<textarea name="auditor_comments" rows="2"></textarea></label>
+
+    <div class="actions-row">
+      <button type="submit" class="primary" style="min-height:46px;padding:12px 20px;">{% tr "Save Finding & Photos" %}</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+
+{% if item_rows %}
+<div class="card">
+  <h3>{% tr "Environmental Checklist Items" %}</h3>
+  {% for item, resp in item_rows %}
+  <div class="step-checklist" style="margin-bottom:12px;">
+    <p class="small" style="margin:0 0 8px;"><strong>{{ item.order }}. {{ item.question }}</strong> <span class="badge">{{ item.get_category_display }}</span></p>
+    <form method="post" action="{% url 'environmental_audit:save_response' pk=audit.id item_id=item.id %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="grid-3">
+        <label class="form-field">{% tr "Result" %}
+          <select name="response">
+            {% for val, label in response_choices %}
+              <option value="{{ val }}" {% if resp and resp.response == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="form-field">{% tr "Observation / Notes" %}<input type="text" name="observation" value="{{ resp.observation|default:'' }}"></label>
+        <label class="form-field">{% tr "Photo Evidence" %}<input type="file" name="photo" accept="image/*" capture="environment"></label>
+      </div>
+      <div class="actions-row">
+        <button type="submit" class="secondary" style="padding:6px 12px;font-size:12px;">{% tr "Save Item" %}</button>
+        {% if resp and resp.photo %}<a href="{% url 'environmental_audit:response_photo' response_id=resp.id %}" target="_blank" class="small">{% tr "View Evidence Photo" %}</a>{% endif %}
+      </div>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="grid-2">
+  {% if request.user.is_hse_manager %}
+  <div class="card">
+    <h3 style="margin-top:0;">{% tr "HSE Manager Review & Verification" %}</h3>
+    <p class="small muted">{% tr "Final verification and closure require authorized HSE Manager approval. Action owners cannot self-close." %}</p>
+    <form method="post" action="{% url 'environmental_audit:manager_review_action' pk=audit.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Decision" %}
+        <select name="decision">
+          {% for val, label in manager_review_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">{% tr "Review Comments / Reason" %}<textarea name="notes" rows="2"></textarea></label>
+      <button type="submit" class="primary">{% tr "Apply Manager Decision" %}</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h3 style="margin-top:0;">{% tr "Comments & Timeline" %}</h3>
+    {% for c in comments %}<p class="small"><strong>{{ c.author.full_name }}</strong> ({{ c.created_at|date:"Y-m-d H:i" }}): {{ c.body }}</p>{% empty %}<p class="small muted">{% tr "No comments yet." %}</p>{% endfor %}
+    <form method="post" action="{% url 'environmental_audit:comment' pk=audit.id %}">
+      {% csrf_token %}
+      <label class="form-field">{% tr "Comment" %}<textarea name="body" rows="2" required></textarea></label>
+      <button type="submit" class="secondary">{% tr "Post Comment" %}</button>
+    </form>
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+    {% for ev in timeline %}<p class="small muted" style="margin:3px 0;">{{ ev.created_at|date:"Y-m-d H:i" }} — <strong>{{ ev.event_type }}</strong>: {{ ev.summary }}</p>{% endfor %}
+  </div>
+</div>
+
+{% include "notifications/partials/email_history_card.html" %}
+{% endblock %}

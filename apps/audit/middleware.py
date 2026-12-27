@@ -12,6 +12,8 @@ class SecurityHeadersMiddleware:
         "style-src 'self' 'unsafe-inline'; "
         "script-src 'self'; "
         "connect-src 'self'; "
+        "manifest-src 'self'; "
+        "worker-src 'self'; "
         "frame-ancestors 'none'; "
         "base-uri 'self'; "
         "form-action 'self'"
