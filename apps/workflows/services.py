@@ -111,6 +111,31 @@ def save_workflow_attachment(
     return att
 
 
+def user_has_assigned_simops_action(user, simops_record_id) -> bool:
+    """Return True if `user` is assigned as a participant on any action linked to `simops_record_id`."""
+    from django.db.models import Q
+
+    if not user or not getattr(user, "is_authenticated", False) or not getattr(user, "is_account_usable", False):
+        return False
+    rec_id = str(simops_record_id)
+    return CorrectiveActionItem.objects.filter(
+        Q(simops_record_id=rec_id) | Q(source_module=WorkflowModule.SIMOPS, source_record_id=rec_id),
+        participants__user=user,
+    ).exists()
+
+
+def user_assigned_env_findings_qs(user, audit_id):
+    """Return ONLY EnvironmentalFinding rows whose linked central RACI action includes `user`."""
+    from apps.environmental_audit.models import EnvironmentalFinding
+
+    if not user or not getattr(user, "is_authenticated", False) or not getattr(user, "is_account_usable", False):
+        return EnvironmentalFinding.objects.none()
+    return EnvironmentalFinding.objects.filter(
+        audit_id=audit_id,
+        linked_action__participants__user=user,
+    ).distinct()
+
+
 def user_can_access_record(user, module: str, record_id: str) -> bool:
     """Enforce least-privilege record-level access across shared workflows."""
     if not user or not getattr(user, "is_authenticated", False) or not getattr(user, "is_account_usable", False):
@@ -140,9 +165,18 @@ def user_can_access_record(user, module: str, record_id: str) -> bool:
             ).exists()
         )
 
-    # For SIMOPS, PTW, Env Audit, Chemical Safety: HSE staff can access; SITE_ENGINEER only if assigned an action on it
     if user.is_hse_staff:
         return True
+
+    # SITE_ENGINEER least-privilege rules:
+    # - SIMOPS: allowed only when assigned a linked CorrectiveActionItem on that record.
+    if module == WorkflowModule.SIMOPS:
+        return user_has_assigned_simops_action(user, rec_id)
+    # - ENV_AUDIT: never grant access to whole-audit attachments (may cover unrelated findings).
+    #   Assigned finding photos are served via finding-scoped proxy check; action files via ACTION_ITEM.
+    if module == WorkflowModule.ENV_AUDIT:
+        return False
+
     return CorrectiveActionItem.objects.filter(
         source_module=module, source_record_id=rec_id, participants__user=user
     ).exists()
@@ -439,6 +473,24 @@ def verify_and_close_action(
             summary=f"{action.reference_number} verified and closed by {reviewer.full_name}.",
             actor=reviewer,
             metadata={"action_id": str(action.id)},
+        )
+    # Synchronize linked Environmental NCR findings without auto-closing the parent NCR.
+    from apps.environmental_audit.models import EnvironmentalFinding
+
+    for env_finding in action.env_findings.select_related("audit"):
+        if env_finding.status != EnvironmentalFinding.Status.VERIFIED_CLOSED:
+            env_finding.status = EnvironmentalFinding.Status.VERIFIED_CLOSED
+            env_finding.save(update_fields=["status"])
+        record_timeline_event(
+            module=WorkflowModule.ENV_AUDIT,
+            record_id=str(env_finding.audit_id),
+            event_type="NCR_FINDING_ACTION_VERIFIED",
+            summary=(
+                f"Linked action {action.reference_number} for finding {env_finding.reference_number} "
+                f"verified and closed by {reviewer.full_name}."
+            ),
+            actor=reviewer,
+            metadata={"action_id": str(action.id), "finding_id": str(env_finding.id)},
         )
     log_audit_event(
         action="CORRECTIVE_ACTION_VERIFIED_CLOSED",

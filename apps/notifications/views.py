@@ -13,6 +13,7 @@ import json
 
 from django.conf import settings
 from django.contrib import messages
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -24,8 +25,7 @@ from apps.accounts.permissions import authenticated_usable_required, manager_req
 from apps.audit.services import log_audit_event
 
 from .models import EmailNotificationLog, Notification, NotificationEventType
-from .services import verify_email_webhook_signature
-from .tasks import send_email_notification_task
+from .services import schedule_email_log_dispatch, verify_email_webhook_signature
 
 
 @authenticated_usable_required
@@ -105,17 +105,18 @@ def email_retry_view(request, pk):
         messages.warning(request, "Only failed or queued emails can be retried.")
         return redirect(next_url or "notifications:list")
 
-    log.status = EmailNotificationLog.Status.QUEUED
-    log.save(update_fields=["status", "updated_at"])
-    send_email_notification_task.delay(str(log.id))
-    log_audit_event(
-        action="EMAIL_NOTIFICATION_RETRIED",
-        actor=request.user,
-        target_type="email_notification_log",
-        target_id=str(log.id),
-        request=request,
-        metadata={"email_reference": log.email_reference},
-    )
+    with transaction.atomic():
+        log.status = EmailNotificationLog.Status.QUEUED
+        log.save(update_fields=["status", "updated_at"])
+        schedule_email_log_dispatch(log)
+        log_audit_event(
+            action="EMAIL_NOTIFICATION_RETRIED",
+            actor=request.user,
+            target_type="email_notification_log",
+            target_id=str(log.id),
+            request=request,
+            metadata={"email_reference": log.email_reference},
+        )
     messages.success(request, f"Retry dispatched for {log.email_reference}.")
     return redirect(next_url or "notifications:list")
 

@@ -1,12 +1,18 @@
-"""Tests for multi-tier HSE RBAC hierarchy and idempotent team provisioning command."""
+"""Tests for multi-tier HSE RBAC hierarchy, safe bootstrap, and manager-controlled account creation."""
 
 from __future__ import annotations
 
 import pytest
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.urls import reverse
 
 from apps.accounts.models import CustomUser
+from apps.accounts.services import (
+    create_engineer_account,
+    reactivate_engineer_account,
+    reset_engineer_password,
+    suspend_engineer_account,
+)
 from apps.observations.models import Activity
 
 pytestmark = pytest.mark.django_db
@@ -72,25 +78,125 @@ def test_role_hierarchy_dashboards_sidebar_and_strict_boundaries(client):
     assert client.get(reverse("observations:detail", args=[other_act.id])).status_code == 403
 
 
-def test_provision_hse_team_idempotency_and_roles(monkeypatch):
-    # Pre-create Omar as HSE_MANAGER to verify clean role transition
-    CustomUser.objects.create_manager(
-        "omarradwan781@gmail.com", "Omar Old", "TempOldPass!12345"
+def test_provision_hse_team_command_is_removed():
+    with pytest.raises(CommandError):
+        call_command("provision_hse_team")
+
+
+def test_ensure_prod_bootstrap_never_creates_engineers_or_alters_existing_users(monkeypatch):
+    existing_suspended = CustomUser.objects.create_user(
+        "existing.user@test.local",
+        "Original Name",
+        "OriginalPass!12345",
+        role=CustomUser.Role.HSE_ENGINEER,
+        account_status=CustomUser.AccountStatus.SUSPENDED,
+        is_active=False,
+        must_change_password=True,
     )
-    monkeypatch.setenv("HSE_BOOTSTRAP_TEAM_PASSWORD", "UnitTestPass!987654")
-    monkeypatch.setenv("HSE_BOOTSTRAP_TEAM_REQUIRE_CHANGE", "true")
+    monkeypatch.setenv("HSE_BOOTSTRAP_MANAGER_EMAIL", "existing.user@test.local")
+    monkeypatch.setenv("HSE_BOOTSTRAP_MANAGER_PASSWORD", "AttemptedResetPass!999")
+    monkeypatch.setenv("HSE_BOOTSTRAP_MANAGER_NAME", "Renamed By Bootstrap")
+    monkeypatch.setenv("HSE_BOOTSTRAP_ENGINEER_EMAIL", "auto.eng@test.local")
+    monkeypatch.setenv("HSE_BOOTSTRAP_ENGINEER_PASSWORD", "AttemptedEngPass!999")
+    monkeypatch.setenv("HSE_BOOTSTRAP_TEAM_PASSWORD", "AttemptedTeamPass!999")
 
-    call_command("provision_hse_team")
-    call_command("provision_hse_team")  # idempotent second run
+    call_command("ensure_prod_bootstrap")
 
-    nader = CustomUser.objects.get(email="nader.mohamed@orascom.com")
-    beshnona = CustomUser.objects.get(email="eng.beshnona@gmail.com")
-    omar = CustomUser.objects.get(email="omarradwan781@gmail.com")
-    youssef = CustomUser.objects.get(email="youssefmortada420@gmail.com")
+    existing_suspended.refresh_from_db()
+    assert existing_suspended.full_name == "Original Name"
+    assert existing_suspended.role == CustomUser.Role.HSE_ENGINEER
+    assert existing_suspended.account_status == CustomUser.AccountStatus.SUSPENDED
+    assert existing_suspended.is_active is False
+    assert existing_suspended.is_staff is False
+    assert existing_suspended.is_superuser is False
+    assert existing_suspended.check_password("OriginalPass!12345") is True
+    assert existing_suspended.check_password("AttemptedResetPass!999") is False
+    assert CustomUser.objects.filter(email="auto.eng@test.local").exists() is False
+    assert CustomUser.objects.count() == 1
 
-    assert nader.role == CustomUser.Role.HSE_MANAGER and nader.is_staff is True
-    assert beshnona.role == CustomUser.Role.HSE_TEAM_LEADER and beshnona.is_staff is False
-    assert omar.role == CustomUser.Role.SENIOR_HSE_SUPERVISOR and omar.is_staff is False
-    assert youssef.role == CustomUser.Role.SENIOR_HSE_SUPERVISOR and youssef.is_staff is False
-    assert nader.must_change_password is True
-    assert beshnona.must_change_password is True
+
+def test_manager_controlled_account_creation_all_roles_and_non_manager_denials(client):
+    mgr = CustomUser.objects.create_manager("mgr-ctrl@test.local", "HSE Mgr", "StrongMgrPass!12345")
+    client.force_login(mgr)
+
+    supported_roles = [
+        (CustomUser.Role.HSE_TEAM_LEADER, "tl-new@test.local", "New Team Leader"),
+        (CustomUser.Role.SENIOR_HSE_SUPERVISOR, "sup-new@test.local", "New Senior Supervisor"),
+        (CustomUser.Role.HSE_ENGINEER, "eng-new@test.local", "New HSE Engineer"),
+        (CustomUser.Role.SITE_ENGINEER, "site-new@test.local", "New Site Engineer"),
+    ]
+    created_users = []
+    for role, email, full_name in supported_roles:
+        temp_pw = "TempInitPass!987654"
+        resp = client.post(
+            reverse("manager:engineer_create"),
+            {
+                "full_name": full_name,
+                "email": email,
+                "role": role,
+                "initial_password": temp_pw,
+                "confirm_initial_password": temp_pw,
+            },
+        )
+        assert resp.status_code == 302
+        u = CustomUser.objects.get(email=email)
+        assert u.role == role
+        assert u.must_change_password is True
+        assert u.is_staff is False
+        assert u.is_superuser is False
+        assert u.created_by == mgr
+        created_users.append(u)
+
+    # First login forces password change for newly created accounts
+    client.logout()
+    login_resp = client.post(
+        reverse("accounts:login"),
+        {"email": "tl-new@test.local", "password": "TempInitPass!987654"},
+    )
+    assert login_resp.status_code == 302
+    assert login_resp["Location"] == reverse("accounts:first_login_password")
+
+    # Only HSE Manager has administrative is_staff privilege
+    assert mgr.is_staff is True
+    target = created_users[2]
+
+    # Non-managers cannot create or modify staff accounts via views or services
+    for non_mgr in created_users:
+        non_mgr.must_change_password = False
+        non_mgr.save(update_fields=["must_change_password"])
+        client.force_login(non_mgr)
+        assert client.get(reverse("manager:engineer_create")).status_code == 403
+        assert (
+            client.post(
+                reverse("manager:engineer_create"),
+                {
+                    "full_name": "Unauthorized Attempt",
+                    "email": f"unauth-{non_mgr.role.lower()}@test.local",
+                    "role": CustomUser.Role.HSE_ENGINEER,
+                    "initial_password": "TempInitPass!987654",
+                    "confirm_initial_password": "TempInitPass!987654",
+                },
+            ).status_code
+            == 403
+        )
+        assert client.post(reverse("manager:engineer_suspend", args=[target.id])).status_code == 403
+        assert client.post(reverse("manager:engineer_reactivate", args=[target.id])).status_code == 403
+        assert client.post(reverse("manager:engineer_reset_password", args=[target.id])).status_code == 403
+
+        with pytest.raises(PermissionError):
+            create_engineer_account(
+                manager=non_mgr,
+                full_name="Denied",
+                email="denied-svc@test.local",
+                initial_password="TempInitPass!987654",
+            )
+        with pytest.raises(PermissionError):
+            suspend_engineer_account(manager=non_mgr, engineer=target)
+        with pytest.raises(PermissionError):
+            reactivate_engineer_account(manager=non_mgr, engineer=target)
+        with pytest.raises(PermissionError):
+            reset_engineer_password(
+                manager=non_mgr,
+                engineer=target,
+                new_temporary_password="TempInitPass!987654",
+            )

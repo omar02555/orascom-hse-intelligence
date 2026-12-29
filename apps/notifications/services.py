@@ -10,7 +10,7 @@ from typing import Iterable
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
 
@@ -134,6 +134,27 @@ def notify_users(
     return created
 
 
+def schedule_email_log_dispatch(log: EmailNotificationLog) -> None:
+    """Schedule Celery email delivery only after the surrounding DB transaction commits."""
+    log_id = str(log.id)
+    email_ref = log.email_reference
+
+    def _dispatch() -> None:
+        from .tasks import send_email_notification_task
+
+        try:
+            send_email_notification_task.delay(log_id)
+        except Exception as exc:
+            logger.exception("Failed to enqueue email task for %s: %s", email_ref, exc)
+            EmailNotificationLog.objects.filter(pk=log_id).update(
+                status=EmailNotificationLog.Status.FAILED,
+                failure_reason=f"Queue dispatch error: {exc}"[:1000],
+                updated_at=timezone.now(),
+            )
+
+    transaction.on_commit(_dispatch)
+
+
 def enqueue_email_notification(
     *,
     recipient_email: str,
@@ -198,15 +219,7 @@ def enqueue_email_notification(
         return EmailNotificationLog.objects.get(idempotency_key=idem)
 
     if dispatch_async:
-        from .tasks import send_email_notification_task
-
-        try:
-            send_email_notification_task.delay(str(log.id))
-        except Exception as exc:
-            logger.exception("Failed to enqueue email task for %s: %s", log.email_reference, exc)
-            log.status = EmailNotificationLog.Status.FAILED
-            log.failure_reason = f"Queue dispatch error: {exc}"[:1000]
-            log.save(update_fields=["status", "failure_reason", "updated_at"])
+        schedule_email_log_dispatch(log)
 
     return log
 

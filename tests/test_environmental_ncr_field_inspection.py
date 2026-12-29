@@ -28,7 +28,7 @@ def _make_jpeg_bytes(color=(180, 60, 40), size=(320, 240)) -> bytes:
     return buf.getvalue()
 
 
-def test_field_ncr_lifecycle_pdf_versioning_email_and_manager_review(client):
+def test_field_ncr_lifecycle_pdf_versioning_email_and_manager_review(client, django_capture_on_commit_callbacks):
     mgr = CustomUser.objects.create_manager("mgr-ncr@test.local", "Eng. Nader Test", "StrongPass!12345")
     auditor = CustomUser.objects.create_user(
         "auditor-ncr@test.local", "Omar Auditor", "StrongPass!12345", must_change_password=False
@@ -125,7 +125,8 @@ def test_field_ncr_lifecycle_pdf_versioning_email_and_manager_review(client):
     assert prev.content.startswith(b"%PDF")
 
     # Submit NCR report -> generates unique NCR-ENV-YYYY-XXXX, immutable PDF v1, notifies manager + concerned party, queues email with PDF
-    r_sub = client.post(reverse("environmental_audit:submit_ncr", args=[audit.id]))
+    with django_capture_on_commit_callbacks(execute=True):
+        r_sub = client.post(reverse("environmental_audit:submit_ncr", args=[audit.id]))
     assert r_sub.status_code == 302
     audit.refresh_from_db()
     assert audit.status == EnvironmentalAudit.Status.SUBMITTED
@@ -154,7 +155,7 @@ def test_field_ncr_lifecycle_pdf_versioning_email_and_manager_review(client):
     dl = client.get(reverse("environmental_audit:ncr_version_download", args=[v1.id]))
     assert dl.status_code == 200
 
-    # HSE Manager reviews -> returns for revision -> later verifies & closes + sees contextual EMAIL & NOTIFICATION HISTORY
+    # HSE Manager reviews -> cannot skip straight to CLOSED from SUBMITTED
     client.force_login(mgr)
     q_resp = client.get(reverse("environmental_audit:manager_review_queue"))
     assert q_resp.status_code == 200
@@ -165,21 +166,144 @@ def test_field_ncr_lifecycle_pdf_versioning_email_and_manager_review(client):
     assert b"EMAIL &amp; NOTIFICATION HISTORY" in det_resp.content or b"EMAIL & NOTIFICATION HISTORY" in det_resp.content
     assert mgr.email.encode() in det_resp.content
 
+    # Attempting to skip review stage directly to CLOSED must fail
+    client.post(
+        reverse("environmental_audit:manager_review_action", args=[audit.id]),
+        {"decision": "CLOSED", "notes": "Skipping stages"},
+    )
+    audit.refresh_from_db()
+    assert audit.status == EnvironmentalAudit.Status.SUBMITTED
+
+    # Unauthorized non-manager cannot execute manager review or transition to CLOSED
+    client.force_login(auditor)
+    assert (
+        client.post(
+            reverse("environmental_audit:manager_review_action", args=[audit.id]),
+            {"decision": "HSE_MANAGER_REVIEW", "notes": "No authority"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            reverse("environmental_audit:transition", args=[audit.id]),
+            {"target_status": "CLOSED", "notes": "No authority"},
+        ).status_code
+        == 403
+    )
+
+    # Return for revision -> auditor edits finding & resubmits (no duplicate CAPAs, v1 PDF preserved)
+    client.force_login(mgr)
     client.post(
         reverse("environmental_audit:manager_review_action", args=[audit.id]),
         {"decision": "RETURNED_FOR_REVISION", "notes": "Clarify bund dimensions"},
     )
     audit.refresh_from_db()
     assert audit.status == EnvironmentalAudit.Status.RETURNED_FOR_REVISION
+    # Cannot close directly from RETURNED_FOR_REVISION
+    client.post(
+        reverse("environmental_audit:manager_review_action", args=[audit.id]),
+        {"decision": "CLOSED", "notes": "Invalid jump"},
+    )
+    audit.refresh_from_db()
+    assert audit.status == EnvironmentalAudit.Status.RETURNED_FOR_REVISION
+
+    from apps.workflows.models import CorrectiveActionItem
+
+    ca_count_before = CorrectiveActionItem.objects.count()
+    client.force_login(auditor)
+    client.post(
+        reverse("environmental_audit:edit_finding", args=[audit.id, finding.id]),
+        {
+            "title": finding.title,
+            "description": finding.description + " (Wall crack length: 1.2m).",
+            "required_corrective_action": finding.required_corrective_action,
+        },
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        client.post(reverse("environmental_audit:submit_ncr", args=[audit.id]))
+    audit.refresh_from_db()
+    assert audit.status == EnvironmentalAudit.Status.SUBMITTED
+    assert CorrectiveActionItem.objects.count() == ca_count_before  # No duplicate RACI actions!
+    v1.refresh_from_db()
+    assert v1.is_submitted_snapshot is True
+    assert audit.ncr_versions.count() == 2  # v1 preserved + v2 resubmission snapshot
+
+    # Manager review -> HSE_MANAGER_REVIEW -> ACTIONS_ASSIGNED
+    client.force_login(mgr)
+    client.post(
+        reverse("environmental_audit:manager_review_action", args=[audit.id]),
+        {"decision": "HSE_MANAGER_REVIEW", "notes": "Accepted resubmission for review."},
+    )
+    audit.refresh_from_db()
+    assert audit.status == EnvironmentalAudit.Status.HSE_MANAGER_REVIEW
 
     client.post(
         reverse("environmental_audit:manager_review_action", args=[audit.id]),
-        {"decision": "CLOSED", "notes": "Verified repair and bund tightness test."},
+        {"decision": "ACTIONS_ASSIGNED", "notes": "Confirmed action owners."},
+    )
+    audit.refresh_from_db()
+    assert audit.status == EnvironmentalAudit.Status.ACTIONS_ASSIGNED
+
+    # Attempting to close NCR while linked RACI actions are still OPEN must fail!
+    client.post(
+        reverse("environmental_audit:manager_review_action", args=[audit.id]),
+        {"decision": "CLOSED", "notes": "Trying premature closure"},
+    )
+    audit.refresh_from_db()
+    assert audit.status == EnvironmentalAudit.Status.ACTIONS_ASSIGNED
+    assert audit.findings.filter(status=EnvironmentalFinding.Status.VERIFIED_CLOSED).count() == 0
+
+    # Action owner moves both linked actions to AWAITING_VERIFICATION (still NOT closed!)
+    findings_all = list(audit.findings.select_related("linked_action"))
+    client.force_login(owner)
+    for f in findings_all:
+        client.post(
+            reverse("workflows:action_status", args=[f.linked_action_id]),
+            {"status": CorrectiveActionItem.Status.AWAITING_VERIFICATION, "notes": "Repaired"},
+        )
+    # Still blocked because actions are AWAITING_VERIFICATION, not VERIFIED_CLOSED
+    client.force_login(mgr)
+    client.post(
+        reverse("environmental_audit:manager_review_action", args=[audit.id]),
+        {"decision": "CLOSED", "notes": "Still pending action verification"},
+    )
+    audit.refresh_from_db()
+    assert audit.status == EnvironmentalAudit.Status.ACTIONS_ASSIGNED
+
+    # Verify first action only -> finding 1 syncs to VERIFIED_CLOSED, NCR closure still blocked by finding 2!
+    client.post(
+        reverse("workflows:action_verify_close", args=[findings_all[0].linked_action_id]),
+        {"verification_notes": "Bund mortar repair verified."},
+    )
+    findings_all[0].refresh_from_db()
+    findings_all[1].refresh_from_db()
+    assert findings_all[0].status == EnvironmentalFinding.Status.VERIFIED_CLOSED
+    assert findings_all[1].status != EnvironmentalFinding.Status.VERIFIED_CLOSED
+    client.post(
+        reverse("environmental_audit:manager_review_action", args=[audit.id]),
+        {"decision": "CLOSED", "notes": "One action still open"},
+    )
+    audit.refresh_from_db()
+    assert audit.status == EnvironmentalAudit.Status.ACTIONS_ASSIGNED
+
+    # Verify second action -> now ALL linked actions are VERIFIED_CLOSED with verifier & timestamp
+    client.post(
+        reverse("workflows:action_verify_close", args=[findings_all[1].linked_action_id]),
+        {"verification_notes": "GHS hazard label verified."},
+    )
+    # Final closure succeeds via manager decision with verification notes
+    client.post(
+        reverse("environmental_audit:manager_review_action", args=[audit.id]),
+        {"decision": "CLOSED", "notes": "Verified repair, labels, and bund tightness test."},
     )
     audit.refresh_from_db()
     assert audit.status == EnvironmentalAudit.Status.CLOSED
     assert audit.verified_by == mgr
-    assert audit.ncr_versions.count() == 2  # Original v1 snapshot preserved + v2 closure snapshot
+    assert audit.verified_at is not None
+    assert audit.ncr_versions.count() == 3  # v1 submit + v2 resubmit + v3 closure snapshot
+    assert all(
+        f.status == EnvironmentalFinding.Status.VERIFIED_CLOSED for f in audit.findings.all()
+    )
 
 
 def test_field_new_is_photo_first_and_supports_one_step_submit(client):

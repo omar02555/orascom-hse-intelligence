@@ -31,6 +31,187 @@ from .ncr_pdf import build_ncr_pdf_bytes
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_PHOTO_BYTES = 15 * 1024 * 1024  # 15 MB
 
+# Single authoritative NCR / Environmental Audit workflow transition table.
+# Submission from DRAFT/IN_PROGRESS/RETURNED_FOR_REVISION to SUBMITTED must go
+# through `submit_environmental_ncr` (which validates findings, evidence, RACI,
+# and creates an immutable PDF snapshot).
+NCR_ALLOWED_TRANSITIONS: dict[str, set[str]] = {
+    EnvironmentalAudit.Status.DRAFT: {
+        EnvironmentalAudit.Status.IN_PROGRESS,
+    },
+    EnvironmentalAudit.Status.SCHEDULED: {
+        EnvironmentalAudit.Status.IN_PROGRESS,
+    },
+    EnvironmentalAudit.Status.IN_PROGRESS: {
+        EnvironmentalAudit.Status.SUBMITTED,
+    },
+    EnvironmentalAudit.Status.SUBMITTED: {
+        EnvironmentalAudit.Status.HSE_MANAGER_REVIEW,
+        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
+        EnvironmentalAudit.Status.ON_HOLD,
+        EnvironmentalAudit.Status.REJECTED,
+    },
+    EnvironmentalAudit.Status.SUBMITTED_FOR_REVIEW: {
+        EnvironmentalAudit.Status.HSE_MANAGER_REVIEW,
+        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
+        EnvironmentalAudit.Status.ON_HOLD,
+        EnvironmentalAudit.Status.REJECTED,
+    },
+    EnvironmentalAudit.Status.HSE_MANAGER_REVIEW: {
+        EnvironmentalAudit.Status.ACTIONS_ASSIGNED,
+        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
+        EnvironmentalAudit.Status.ON_HOLD,
+        EnvironmentalAudit.Status.REJECTED,
+    },
+    EnvironmentalAudit.Status.REVIEWED: {
+        EnvironmentalAudit.Status.ACTIONS_ASSIGNED,
+        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
+        EnvironmentalAudit.Status.ON_HOLD,
+        EnvironmentalAudit.Status.REJECTED,
+    },
+    EnvironmentalAudit.Status.ACTIONS_ASSIGNED: {
+        EnvironmentalAudit.Status.FOLLOW_UP,
+        EnvironmentalAudit.Status.AWAITING_VERIFICATION,
+        EnvironmentalAudit.Status.ON_HOLD,
+        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
+        EnvironmentalAudit.Status.VERIFIED,
+        EnvironmentalAudit.Status.CLOSED,
+    },
+    EnvironmentalAudit.Status.FOLLOW_UP: {
+        EnvironmentalAudit.Status.AWAITING_VERIFICATION,
+        EnvironmentalAudit.Status.ON_HOLD,
+        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
+        EnvironmentalAudit.Status.VERIFIED,
+        EnvironmentalAudit.Status.CLOSED,
+    },
+    EnvironmentalAudit.Status.AWAITING_VERIFICATION: {
+        EnvironmentalAudit.Status.VERIFIED,
+        EnvironmentalAudit.Status.CLOSED,
+        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
+        EnvironmentalAudit.Status.ON_HOLD,
+    },
+    EnvironmentalAudit.Status.RETURNED_FOR_REVISION: {
+        EnvironmentalAudit.Status.IN_PROGRESS,
+    },
+    EnvironmentalAudit.Status.ON_HOLD: {
+        EnvironmentalAudit.Status.HSE_MANAGER_REVIEW,
+        EnvironmentalAudit.Status.ACTIONS_ASSIGNED,
+        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
+        EnvironmentalAudit.Status.REJECTED,
+    },
+    EnvironmentalAudit.Status.VERIFIED: {
+        EnvironmentalAudit.Status.CLOSED,
+    },
+    EnvironmentalAudit.Status.CLOSED: set(),
+    EnvironmentalAudit.Status.REJECTED: set(),
+}
+
+MANAGER_ONLY_NCR_TARGETS: set[str] = {
+    EnvironmentalAudit.Status.HSE_MANAGER_REVIEW,
+    EnvironmentalAudit.Status.ACTIONS_ASSIGNED,
+    EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
+    EnvironmentalAudit.Status.ON_HOLD,
+    EnvironmentalAudit.Status.REJECTED,
+    EnvironmentalAudit.Status.VERIFIED,
+    EnvironmentalAudit.Status.CLOSED,
+}
+
+NCR_DECISION_LABELS: dict[str, str] = {
+    EnvironmentalAudit.Status.IN_PROGRESS: "Mark In Progress",
+    EnvironmentalAudit.Status.SUBMITTED: "Submit NCR Report",
+    EnvironmentalAudit.Status.HSE_MANAGER_REVIEW: "Acknowledge / Under HSE Manager Review",
+    EnvironmentalAudit.Status.ACTIONS_ASSIGNED: "Confirm Action Ownership (Action Assigned)",
+    EnvironmentalAudit.Status.FOLLOW_UP: "Move to Follow-Up",
+    EnvironmentalAudit.Status.AWAITING_VERIFICATION: "Submit for Verification",
+    EnvironmentalAudit.Status.RETURNED_FOR_REVISION: "Return for Revision",
+    EnvironmentalAudit.Status.ON_HOLD: "Place On Hold",
+    EnvironmentalAudit.Status.REJECTED: "Reject Report",
+    EnvironmentalAudit.Status.VERIFIED: "Verify Completed Action",
+    EnvironmentalAudit.Status.CLOSED: "Verify & Close NCR",
+}
+
+
+def get_allowed_ncr_transitions(audit: EnvironmentalAudit, user) -> list[tuple[str, str]]:
+    """Return ordered list of (status_code, label) permitted for the current status and user role."""
+    if not user or not getattr(user, "is_authenticated", False) or not getattr(user, "is_hse_staff", False):
+        return []
+    targets = NCR_ALLOWED_TRANSITIONS.get(audit.status, set())
+    ordered_keys = [k for k, _ in EnvironmentalAudit.Status.choices]
+    result: list[tuple[str, str]] = []
+    for key in ordered_keys:
+        if key not in targets:
+            continue
+        if key in MANAGER_ONLY_NCR_TARGETS and not user.is_hse_manager:
+            continue
+        if key == EnvironmentalAudit.Status.SUBMITTED:
+            # Submission must be executed via submit_environmental_ncr (validates evidence & PDF).
+            continue
+        result.append((key, NCR_DECISION_LABELS.get(key, dict(EnvironmentalAudit.Status.choices)[key])))
+    return result
+
+
+def validate_ncr_ready_for_closure(audit: EnvironmentalAudit) -> list[str]:
+    """Ensure every finding has a linked central RACI CorrectiveActionItem that is VERIFIED_CLOSED."""
+    errors: list[str] = []
+    findings = list(
+        audit.findings.select_related("linked_action", "linked_action__verified_by")
+    )
+    if not findings:
+        errors.append("Cannot verify or close an NCR without any recorded findings.")
+        return errors
+
+    for f in findings:
+        action = f.linked_action
+        if action is None:
+            errors.append(
+                f"Finding {f.reference_number} has no linked central Corrective Action (RACI) item."
+            )
+            continue
+        if action.status != CorrectiveActionItem.Status.VERIFIED_CLOSED:
+            errors.append(
+                f"Finding {f.reference_number} linked action {action.reference_number} is "
+                f"{action.get_status_display()} ({action.status}). All linked corrective actions "
+                "must be verified and closed before the NCR can be closed."
+            )
+            continue
+        if not action.verified_by_id or not action.verified_at:
+            errors.append(
+                f"Finding {f.reference_number} linked action {action.reference_number} is missing "
+                "a valid verifier or verification timestamp."
+            )
+    return errors
+
+
+def _ensure_finding_linked_action(finding: EnvironmentalFinding, *, audit: EnvironmentalAudit, actor, request=None):
+    """Link a central RACI CorrectiveActionItem to a finding only if none already exists."""
+    if finding.linked_action_id or not finding.responsible_user:
+        return finding.linked_action
+    participants = [(finding.responsible_user, RaciRole.RESPONSIBLE)]
+    if finding.accountable_reviewer:
+        participants.append((finding.accountable_reviewer, RaciRole.ACCOUNTABLE))
+    for cp in finding.concerned_parties.all():
+        participants.append((cp, RaciRole.INFORMED))
+    priority_map = {
+        EnvironmentalFinding.Severity.SERIOUS: CorrectiveActionItem.Priority.CRITICAL,
+        EnvironmentalFinding.Severity.MAJOR: CorrectiveActionItem.Priority.HIGH,
+        EnvironmentalFinding.Severity.MINOR: CorrectiveActionItem.Priority.MEDIUM,
+    }
+    ca = create_corrective_action(
+        title=f"NCR {audit.ncr_reference or audit.reference_number}: {finding.title or finding.description[:120]}",
+        description=f"{finding.description}\n\nRequired Corrective Action:\n{finding.required_corrective_action}",
+        source_module=WorkflowModule.ENV_AUDIT,
+        source_record_id=str(audit.id),
+        priority=priority_map.get(finding.severity, CorrectiveActionItem.Priority.HIGH),
+        due_date=finding.due_date,
+        created_by=actor,
+        participants=participants,
+        request=request,
+    )
+    finding.linked_action = ca
+    finding.status = EnvironmentalFinding.Status.ACTION_ASSIGNED
+    finding.save(update_fields=["linked_action", "status"])
+    return ca
+
 
 def sanitize_and_validate_photo(uploaded_file) -> tuple[ContentFile, str, str, int]:
     """Validate real image payload, orient via EXIF, strip EXIF metadata, preserve visual pixels."""
@@ -175,37 +356,23 @@ def submit_environmental_ncr(
     if not audit.ncr_reference:
         audit.ncr_reference = generate_next_ncr_reference()
 
-    # Ensure every finding has a central RACI CorrectiveActionItem
+    # Ensure every finding has a central RACI CorrectiveActionItem without duplicating existing ones
     findings = list(
         audit.findings.select_related("responsible_user", "accountable_reviewer", "linked_action")
         .prefetch_related("concerned_parties", "photos")
     )
     for f in findings:
         if not f.linked_action_id and f.responsible_user:
-            participants = [(f.responsible_user, RaciRole.RESPONSIBLE)]
-            if f.accountable_reviewer:
-                participants.append((f.accountable_reviewer, RaciRole.ACCOUNTABLE))
-            for cp in f.concerned_parties.all():
-                participants.append((cp, RaciRole.INFORMED))
-            priority_map = {
-                EnvironmentalFinding.Severity.SERIOUS: CorrectiveActionItem.Priority.CRITICAL,
-                EnvironmentalFinding.Severity.MAJOR: CorrectiveActionItem.Priority.HIGH,
-                EnvironmentalFinding.Severity.MINOR: CorrectiveActionItem.Priority.MEDIUM,
-            }
-            ca = create_corrective_action(
-                title=f"NCR {audit.ncr_reference}: {f.title or f.description[:120]}",
-                description=f"{f.description}\n\nRequired Corrective Action:\n{f.required_corrective_action}",
-                source_module=WorkflowModule.ENV_AUDIT,
-                source_record_id=str(audit.id),
-                priority=priority_map.get(f.severity, CorrectiveActionItem.Priority.HIGH),
-                due_date=f.due_date,
-                created_by=actor,
-                participants=participants,
-                request=request,
+            _ensure_finding_linked_action(f, audit=audit, actor=actor, request=request)
+        elif f.linked_action_id:
+            desired_status = (
+                EnvironmentalFinding.Status.VERIFIED_CLOSED
+                if f.linked_action.status == CorrectiveActionItem.Status.VERIFIED_CLOSED
+                else EnvironmentalFinding.Status.ACTION_ASSIGNED
             )
-            f.linked_action = ca
-            f.status = EnvironmentalFinding.Status.ACTION_ASSIGNED
-            f.save(update_fields=["linked_action", "status"])
+            if f.status != desired_status:
+                f.status = desired_status
+                f.save(update_fields=["status"])
 
     audit.status = EnvironmentalAudit.Status.SUBMITTED
     audit.submitted_at = timezone.now()
@@ -319,30 +486,42 @@ def manager_review_ncr(
     notes: str = "",
     request=None,
 ) -> EnvironmentalAudit:
-    if not manager.is_hse_manager:
+    if not manager or not manager.is_hse_manager:
         raise PermissionError("Only an authorized HSE Manager may review, return, verify, or close NCR reports.")
-    allowed_decisions = {
-        EnvironmentalAudit.Status.HSE_MANAGER_REVIEW,
-        EnvironmentalAudit.Status.ACTIONS_ASSIGNED,
-        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
-        EnvironmentalAudit.Status.ON_HOLD,
-        EnvironmentalAudit.Status.REJECTED,
-        EnvironmentalAudit.Status.VERIFIED,
-        EnvironmentalAudit.Status.CLOSED,
-    }
-    if decision not in allowed_decisions:
+    if decision not in MANAGER_ONLY_NCR_TARGETS:
         raise ValueError(f"Invalid manager review decision: {decision}")
 
     old_status = audit.status
+    allowed_next = NCR_ALLOWED_TRANSITIONS.get(old_status, set())
+    if decision not in allowed_next:
+        raise ValueError(
+            f"Transition from {audit.get_status_display()} ({old_status}) to {decision} is not permitted."
+        )
+
+    clean_notes = (notes or "").strip()
+    if decision == EnvironmentalAudit.Status.ACTIONS_ASSIGNED:
+        for f in audit.findings.select_related("responsible_user", "accountable_reviewer", "linked_action").prefetch_related("concerned_parties"):
+            if not f.linked_action_id and f.responsible_user:
+                _ensure_finding_linked_action(f, audit=audit, actor=manager, request=request)
+
+    if decision in (EnvironmentalAudit.Status.VERIFIED, EnvironmentalAudit.Status.CLOSED):
+        if not clean_notes:
+            raise ValueError("Verification and closure notes are required to verify or close an NCR.")
+        closure_errors = validate_ncr_ready_for_closure(audit)
+        if closure_errors:
+            raise ValueError(" | ".join(closure_errors))
+
     audit.status = decision
     audit.reviewer = manager
-    if notes:
-        audit.manager_decision_notes = notes.strip()
+    if clean_notes:
+        audit.manager_decision_notes = clean_notes
     if decision in (EnvironmentalAudit.Status.VERIFIED, EnvironmentalAudit.Status.CLOSED):
         audit.verified_by = manager
         audit.verified_at = timezone.now()
-        # Close linked findings only after explicit manager verification
-        audit.findings.update(status=EnvironmentalFinding.Status.VERIFIED_CLOSED)
+        # Synchronize finding statuses only after every linked RACI action is verified closed
+        audit.findings.exclude(status=EnvironmentalFinding.Status.VERIFIED_CLOSED).update(
+            status=EnvironmentalFinding.Status.VERIFIED_CLOSED
+        )
         save_ncr_pdf_version(
             audit=audit,
             actor=manager,
@@ -355,7 +534,8 @@ def manager_review_ncr(
         module=WorkflowModule.ENV_AUDIT,
         record_id=str(audit.id),
         event_type=f"NCR_{decision}",
-        summary=f"Manager {manager.full_name} moved NCR from {old_status} → {decision}.",
+        summary=f"Manager {manager.full_name} moved NCR from {old_status} → {decision}."
+        + (f" Notes: {clean_notes[:160]}" if clean_notes else ""),
         actor=manager,
     )
     log_audit_event(
@@ -364,7 +544,11 @@ def manager_review_ncr(
         target_type="environmental_audit",
         target_id=str(audit.id),
         request=request,
-        metadata={"ncr_reference": audit.ncr_reference or audit.reference_number, "old_status": old_status, "new_status": decision},
+        metadata={
+            "ncr_reference": audit.ncr_reference or audit.reference_number,
+            "old_status": old_status,
+            "new_status": decision,
+        },
     )
 
     if decision == EnvironmentalAudit.Status.RETURNED_FOR_REVISION:
@@ -378,11 +562,70 @@ def manager_review_ncr(
         recipient=audit.auditor,
         sender=manager,
         title=f"NCR {audit.ncr_reference or audit.reference_number} → {audit.get_status_display()}",
-        message=f"HSE Manager {manager.full_name} updated the NCR status to {audit.get_status_display()}.\n{notes}".strip(),
+        message=f"HSE Manager {manager.full_name} updated the NCR status to {audit.get_status_display()}.\n{clean_notes}".strip(),
         event_type=ev,
         link_url=f"/environmental-audit/{audit.id}/",
         related_module=WorkflowModule.ENV_AUDIT,
         related_record_id=str(audit.id),
         action_reference=audit.ncr_reference or audit.reference_number,
+    )
+    return audit
+
+
+@transaction.atomic
+def transition_environmental_audit_status(
+    *,
+    audit: EnvironmentalAudit,
+    actor,
+    target_status: str,
+    notes: str = "",
+    request=None,
+) -> EnvironmentalAudit:
+    """Authoritative transition entrypoint used by views; enforces role & RACI closure invariants."""
+    if not actor or not getattr(actor, "is_hse_staff", False):
+        raise PermissionError("Only authorized HSE staff may transition environmental audit statuses.")
+
+    target = (target_status or "").strip().upper()
+    if target not in dict(EnvironmentalAudit.Status.choices):
+        raise ValueError(f"Unknown status: {target}")
+
+    if target == EnvironmentalAudit.Status.SUBMITTED:
+        audit, _ = submit_environmental_ncr(audit=audit, actor=actor, request=request)
+        return audit
+
+    if target in MANAGER_ONLY_NCR_TARGETS:
+        return manager_review_ncr(
+            audit=audit,
+            manager=actor,
+            decision=target,
+            notes=notes,
+            request=request,
+        )
+
+    old_status = audit.status
+    if target not in NCR_ALLOWED_TRANSITIONS.get(old_status, set()):
+        raise ValueError(
+            f"Transition from {audit.get_status_display()} ({old_status}) to {target} is not permitted."
+        )
+
+    if not actor.is_hse_manager and audit.auditor_id != actor.id and audit.reviewer_id != actor.id:
+        raise PermissionError("Only the assigned auditor, reviewer, or HSE Manager may transition this record.")
+
+    audit.status = target
+    audit.save(update_fields=["status", "updated_at"])
+    record_timeline_event(
+        module=WorkflowModule.ENV_AUDIT,
+        record_id=str(audit.id),
+        event_type="ENV_AUDIT_STATUS_CHANGED",
+        summary=f"Status changed {old_status} → {target} by {actor.full_name}.",
+        actor=actor,
+    )
+    log_audit_event(
+        action="ENV_AUDIT_STATUS_CHANGED",
+        actor=actor,
+        target_type="environmental_audit",
+        target_id=str(audit.id),
+        request=request,
+        metadata={"reference": audit.reference_number, "old_status": old_status, "new_status": target},
     )
     return audit

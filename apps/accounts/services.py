@@ -81,6 +81,8 @@ def create_engineer_account(
     role: str = CustomUser.Role.HSE_ENGINEER,
     request=None,
 ) -> CustomUser:
+    if not manager or not manager.is_hse_manager:
+        raise PermissionError("Only an authorized HSE Manager may manage staff accounts.")
     if role not in (
         CustomUser.Role.HSE_TEAM_LEADER,
         CustomUser.Role.SENIOR_HSE_SUPERVISOR,
@@ -95,6 +97,8 @@ def create_engineer_account(
         role=role,
         account_status=CustomUser.AccountStatus.ACTIVE,
         is_active=True,
+        is_staff=False,
+        is_superuser=False,
         must_change_password=True,
         created_by=manager,
     )
@@ -127,6 +131,8 @@ def suspend_engineer_account(
     reason: str = "",
     request=None,
 ) -> CustomUser:
+    if not manager or not manager.is_hse_manager:
+        raise PermissionError("Only an authorized HSE Manager may manage staff accounts.")
     engineer.account_status = CustomUser.AccountStatus.SUSPENDED
     engineer.is_active = False
     engineer.suspended_at = timezone.now()
@@ -163,6 +169,8 @@ def reactivate_engineer_account(
     engineer: CustomUser,
     request=None,
 ) -> CustomUser:
+    if not manager or not manager.is_hse_manager:
+        raise PermissionError("Only an authorized HSE Manager may manage staff accounts.")
     engineer.account_status = CustomUser.AccountStatus.ACTIVE
     engineer.is_active = True
     engineer.suspended_at = None
@@ -195,6 +203,8 @@ def reset_engineer_password(
     new_temporary_password: str,
     request=None,
 ) -> CustomUser:
+    if not manager or not manager.is_hse_manager:
+        raise PermissionError("Only an authorized HSE Manager may manage staff accounts.")
     engineer.set_password(new_temporary_password)
     engineer.must_change_password = True
     engineer.save(update_fields=["password", "must_change_password", "updated_at"])

@@ -12,13 +12,14 @@ from django.utils.dateparse import parse_date, parse_time
 from django.views.decorators.http import require_POST
 
 from apps.accounts.models import CustomUser
-from apps.accounts.permissions import hse_staff_required, manager_required
+from apps.accounts.permissions import authenticated_usable_required, hse_staff_required, manager_required
 from apps.audit.services import log_audit_event
 from apps.notifications.models import NotificationEventType
 from apps.notifications.services import get_contextual_email_history, notify_user
 from apps.workflows.exports import build_excel_response, build_pdf_response
 from apps.workflows.models import (
     CorrectiveActionItem,
+    CorrectiveActionParticipant,
     RaciRole,
     WorkflowAttachment,
     WorkflowComment,
@@ -30,6 +31,7 @@ from apps.workflows.services import (
     create_corrective_action,
     record_timeline_event,
     save_workflow_attachment,
+    user_assigned_env_findings_qs,
 )
 
 from .models import (
@@ -45,60 +47,15 @@ from .models import (
 )
 from .ncr_pdf import build_ncr_pdf_bytes
 from .services import (
+    MANAGER_ONLY_NCR_TARGETS,
     attach_finding_photos,
+    get_allowed_ncr_transitions,
     manager_review_ncr,
     save_ncr_pdf_version,
     submit_environmental_ncr,
+    transition_environmental_audit_status,
+    validate_ncr_ready_for_closure,
 )
-
-ENV_TRANSITIONS = {
-    EnvironmentalAudit.Status.DRAFT: {EnvironmentalAudit.Status.IN_PROGRESS},
-    EnvironmentalAudit.Status.SCHEDULED: {EnvironmentalAudit.Status.IN_PROGRESS},
-    EnvironmentalAudit.Status.IN_PROGRESS: {EnvironmentalAudit.Status.SUBMITTED_FOR_REVIEW},
-    EnvironmentalAudit.Status.SUBMITTED: {
-        EnvironmentalAudit.Status.HSE_MANAGER_REVIEW,
-        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
-        EnvironmentalAudit.Status.ON_HOLD,
-        EnvironmentalAudit.Status.REJECTED,
-    },
-    EnvironmentalAudit.Status.SUBMITTED_FOR_REVIEW: {
-        EnvironmentalAudit.Status.REVIEWED,
-        EnvironmentalAudit.Status.HSE_MANAGER_REVIEW,
-        EnvironmentalAudit.Status.IN_PROGRESS,
-        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
-    },
-    EnvironmentalAudit.Status.HSE_MANAGER_REVIEW: {
-        EnvironmentalAudit.Status.ACTIONS_ASSIGNED,
-        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
-        EnvironmentalAudit.Status.ON_HOLD,
-        EnvironmentalAudit.Status.REJECTED,
-        EnvironmentalAudit.Status.VERIFIED,
-    },
-    EnvironmentalAudit.Status.REVIEWED: {
-        EnvironmentalAudit.Status.ACTIONS_ASSIGNED,
-        EnvironmentalAudit.Status.VERIFIED,
-    },
-    EnvironmentalAudit.Status.ACTIONS_ASSIGNED: {
-        EnvironmentalAudit.Status.FOLLOW_UP,
-        EnvironmentalAudit.Status.AWAITING_VERIFICATION,
-    },
-    EnvironmentalAudit.Status.FOLLOW_UP: {
-        EnvironmentalAudit.Status.AWAITING_VERIFICATION,
-        EnvironmentalAudit.Status.VERIFIED,
-    },
-    EnvironmentalAudit.Status.AWAITING_VERIFICATION: {
-        EnvironmentalAudit.Status.VERIFIED,
-        EnvironmentalAudit.Status.RETURNED_FOR_REVISION,
-    },
-    EnvironmentalAudit.Status.RETURNED_FOR_REVISION: {EnvironmentalAudit.Status.IN_PROGRESS},
-    EnvironmentalAudit.Status.ON_HOLD: {
-        EnvironmentalAudit.Status.HSE_MANAGER_REVIEW,
-        EnvironmentalAudit.Status.ACTIONS_ASSIGNED,
-    },
-    EnvironmentalAudit.Status.VERIFIED: {EnvironmentalAudit.Status.CLOSED},
-    EnvironmentalAudit.Status.CLOSED: set(),
-    EnvironmentalAudit.Status.REJECTED: set(),
-}
 
 
 def ensure_starter_templates() -> None:
@@ -477,12 +434,50 @@ def env_create_view(request):
     )
 
 
-@hse_staff_required
+@authenticated_usable_required
 def env_detail_view(request, pk):
     audit = get_object_or_404(
         EnvironmentalAudit.objects.select_related("template", "auditor", "reviewer", "submitted_by", "verified_by"),
         pk=pk,
     )
+    is_site_readonly = bool(request.user.is_site_engineer)
+    if is_site_readonly:
+        findings = list(
+            user_assigned_env_findings_qs(request.user, audit.id)
+            .select_related("responsible_user", "accountable_reviewer", "linked_action", "checklist_item")
+            .prefetch_related("photos", "concerned_parties")
+        )
+        if not findings:
+            return HttpResponseForbidden(
+                "Access denied: you are not assigned to any finding on this Environmental NCR."
+            )
+        return render(
+            request,
+            "environmental_audit/detail.html",
+            {
+                "audit": audit,
+                "item_rows": [],
+                "findings": findings,
+                "ncr_versions": [],
+                "comments": [],
+                "attachments": [],
+                "timeline": [],
+                "next_statuses": [],
+                "users": CustomUser.objects.none(),
+                "response_choices": EnvironmentalAuditResponse.ResponseChoice.choices,
+                "classifications": EnvironmentalFinding.Classification.choices,
+                "severities": EnvironmentalFinding.Severity.choices,
+                "root_cause_choices": NcrRootCauseChoices.choices,
+                "categories": EnvironmentalCategory.choices,
+                "contextual_email_logs": [],
+                "webhook_configured": False,
+                "manager_review_choices": [],
+                "closure_blockers": [],
+                "is_site_engineer_readonly": True,
+                "can_edit_env": False,
+            },
+        )
+
     if not request.user.is_hse_leadership and audit.auditor_id != request.user.id and audit.reviewer_id != request.user.id:
         return HttpResponseForbidden("Access denied: you do not have permission to view this inspection.")
 
@@ -497,10 +492,24 @@ def env_detail_view(request, pk):
     comments = WorkflowComment.objects.filter(module=WorkflowModule.ENV_AUDIT, record_id=str(audit.id)).select_related("author")
     attachments = WorkflowAttachment.objects.filter(module=WorkflowModule.ENV_AUDIT, record_id=str(audit.id)).select_related("uploaded_by")
     timeline = WorkflowTimelineEvent.objects.filter(module=WorkflowModule.ENV_AUDIT, record_id=str(audit.id)).select_related("actor")[:50]
-    next_statuses = [
-        (s, dict(EnvironmentalAudit.Status.choices)[s])
-        for s in sorted(ENV_TRANSITIONS.get(audit.status, set()))
-    ]
+    next_statuses = get_allowed_ncr_transitions(audit, request.user)
+    manager_review_choices = (
+        [(k, lbl) for k, lbl in next_statuses if k in MANAGER_ONLY_NCR_TARGETS]
+        if request.user.is_hse_manager
+        else []
+    )
+    closure_blockers = (
+        validate_ncr_ready_for_closure(audit)
+        if request.user.is_hse_manager
+        and audit.status
+        in (
+            EnvironmentalAudit.Status.ACTIONS_ASSIGNED,
+            EnvironmentalAudit.Status.FOLLOW_UP,
+            EnvironmentalAudit.Status.AWAITING_VERIFICATION,
+            EnvironmentalAudit.Status.VERIFIED,
+        )
+        else []
+    )
     users = CustomUser.objects.filter(account_status=CustomUser.AccountStatus.ACTIVE, is_active=True).order_by("full_name")
 
     action_refs = [f.linked_action.reference_number for f in findings if f.linked_action_id]
@@ -536,15 +545,10 @@ def env_detail_view(request, pk):
             "categories": EnvironmentalCategory.choices,
             "contextual_email_logs": contextual_email_logs,
             "webhook_configured": bool((settings.EMAIL_WEBHOOK_SECRET or "").strip()),
-            "manager_review_choices": [
-                (EnvironmentalAudit.Status.HSE_MANAGER_REVIEW, "Acknowledge / Under HSE Manager Review"),
-                (EnvironmentalAudit.Status.ACTIONS_ASSIGNED, "Confirm Action Ownership (Action Assigned)"),
-                (EnvironmentalAudit.Status.RETURNED_FOR_REVISION, "Return for Revision"),
-                (EnvironmentalAudit.Status.ON_HOLD, "Place On Hold"),
-                (EnvironmentalAudit.Status.REJECTED, "Reject Report"),
-                (EnvironmentalAudit.Status.VERIFIED, "Verify Completed Action"),
-                (EnvironmentalAudit.Status.CLOSED, "Verify & Close NCR"),
-            ],
+            "manager_review_choices": manager_review_choices,
+            "closure_blockers": closure_blockers,
+            "is_site_engineer_readonly": False,
+            "can_edit_env": True,
         },
     )
 
@@ -690,6 +694,68 @@ def env_add_finding_view(request, pk):
 
 @hse_staff_required
 @require_POST
+def env_edit_finding_view(request, pk, finding_id):
+    """Edit an existing manual finding while the NCR is editable (e.g. DRAFT or RETURNED_FOR_REVISION)."""
+    audit = get_object_or_404(EnvironmentalAudit, pk=pk)
+    finding = get_object_or_404(EnvironmentalFinding, pk=finding_id, audit=audit)
+    if not request.user.is_hse_manager and audit.auditor_id != request.user.id:
+        return HttpResponseForbidden("Access denied.")
+    if not audit.is_editable_by_auditor and not request.user.is_hse_manager:
+        messages.error(request, "Findings cannot be modified after submission unless returned for revision.")
+        return redirect("environmental_audit:detail", pk=audit.id)
+
+    desc = (request.POST.get("description") or "").strip()
+    if not desc:
+        messages.error(request, "Manual description of non-conformity is required.")
+        return redirect("environmental_audit:detail", pk=audit.id)
+
+    finding.title = (request.POST.get("title") if request.POST.get("title") is not None else finding.title).strip()
+    finding.description = desc
+    if request.POST.get("observed_condition") is not None:
+        finding.observed_condition = request.POST.get("observed_condition", "").strip()
+    if request.POST.get("exact_location") is not None:
+        finding.exact_location = (request.POST.get("exact_location") or audit.audit_location).strip()
+    if request.POST.get("applicable_requirement") is not None:
+        finding.applicable_requirement = request.POST.get("applicable_requirement", "").strip()
+    if request.POST.get("immediate_action_taken") is not None:
+        finding.immediate_action_taken = request.POST.get("immediate_action_taken", "").strip()
+    if request.POST.get("required_corrective_action") is not None:
+        finding.required_corrective_action = request.POST.get("required_corrective_action", "").strip()
+    if request.POST.get("due_date"):
+        parsed_due = parse_date(request.POST.get("due_date") or "")
+        if parsed_due:
+            finding.due_date = parsed_due
+    finding.save()
+
+    # Keep existing linked central RACI action synced without creating a duplicate.
+    if finding.linked_action_id:
+        ca = finding.linked_action
+        ca.description = f"{finding.description}\n\nRequired Corrective Action:\n{finding.required_corrective_action}".strip()
+        if finding.due_date:
+            ca.due_date = finding.due_date
+        ca.save(update_fields=["description", "due_date", "updated_at"])
+
+    record_timeline_event(
+        module=WorkflowModule.ENV_AUDIT,
+        record_id=str(audit.id),
+        event_type="FINDING_UPDATED",
+        summary=f"Finding {finding.reference_number} updated by {request.user.full_name}.",
+        actor=request.user,
+    )
+    log_audit_event(
+        action="ENV_FINDING_UPDATED",
+        actor=request.user,
+        target_type="environmental_finding",
+        target_id=str(finding.id),
+        request=request,
+        metadata={"audit_id": str(audit.id), "finding_ref": finding.reference_number},
+    )
+    messages.success(request, f"Finding {finding.reference_number} updated.")
+    return redirect("environmental_audit:detail", pk=audit.id)
+
+
+@hse_staff_required
+@require_POST
 def env_upload_finding_photos_view(request, pk, finding_id):
     audit = get_object_or_404(EnvironmentalAudit, pk=pk)
     finding = get_object_or_404(EnvironmentalFinding, pk=finding_id, audit=audit)
@@ -707,10 +773,17 @@ def env_upload_finding_photos_view(request, pk, finding_id):
     return redirect("environmental_audit:detail", pk=audit.id)
 
 
-@hse_staff_required
+@authenticated_usable_required
 def env_finding_photo_proxy_view(request, photo_id):
     photo = get_object_or_404(EnvironmentalFindingPhoto.objects.select_related("finding__audit"), pk=photo_id)
-    audit = photo.finding.audit
+    finding = photo.finding
+    audit = finding.audit
+    if request.user.is_site_engineer:
+        if not finding.linked_action_id or not CorrectiveActionParticipant.objects.filter(
+            action_id=finding.linked_action_id, user=request.user
+        ).exists():
+            return HttpResponseForbidden("Access denied: this photo belongs to an unassigned finding.")
+        return FileResponse(photo.file.open("rb"), as_attachment=False, content_type=photo.content_type)
     if not request.user.is_hse_leadership and audit.auditor_id != request.user.id and audit.reviewer_id != request.user.id:
         return HttpResponseForbidden("Access denied.")
     return FileResponse(photo.file.open("rb"), as_attachment=False, content_type=photo.content_type)
@@ -826,30 +899,19 @@ def env_regenerate_ncr_pdf_view(request, pk):
 def env_transition_view(request, pk):
     audit = get_object_or_404(EnvironmentalAudit, pk=pk)
     target = (request.POST.get("target_status") or "").strip().upper()
-    if target not in ENV_TRANSITIONS.get(audit.status, set()):
-        messages.error(request, f"Transition from {audit.status} to {target} is not permitted.")
-        return redirect("environmental_audit:detail", pk=audit.id)
-    if target in (EnvironmentalAudit.Status.VERIFIED, EnvironmentalAudit.Status.CLOSED) and not request.user.is_hse_manager:
-        return HttpResponseForbidden("Only an HSE Manager may verify and close environmental audits.")
-    old = audit.status
-    audit.status = target
-    audit.save(update_fields=["status", "updated_at"])
-    record_timeline_event(
-        module=WorkflowModule.ENV_AUDIT,
-        record_id=str(audit.id),
-        event_type="ENV_AUDIT_STATUS_CHANGED",
-        summary=f"Status changed {old} → {target} by {request.user.full_name}.",
-        actor=request.user,
-    )
-    log_audit_event(
-        action="ENV_AUDIT_STATUS_CHANGED",
-        actor=request.user,
-        target_type="environmental_audit",
-        target_id=str(audit.id),
-        request=request,
-        metadata={"reference": audit.reference_number, "old_status": old, "new_status": target},
-    )
-    messages.success(request, f"Audit transitioned to {audit.get_status_display()}.")
+    try:
+        transition_environmental_audit_status(
+            audit=audit,
+            actor=request.user,
+            target_status=target,
+            notes=request.POST.get("notes", ""),
+            request=request,
+        )
+        messages.success(request, f"Audit transitioned to {audit.get_status_display()}.")
+    except PermissionError as exc:
+        return HttpResponseForbidden(str(exc))
+    except ValueError as exc:
+        messages.error(request, str(exc))
     return redirect("environmental_audit:detail", pk=audit.id)
 
 

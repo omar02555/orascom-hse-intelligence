@@ -16,33 +16,45 @@
     </p>
   </div>
   <div class="actions-row">
-    <a href="{% url 'environmental_audit:ncr_pdf_preview' pk=audit.id %}" target="_blank" class="secondary">{% tr "Preview NCR PDF (F-HSE-0003)" %}</a>
-    {% if audit.is_editable_by_auditor %}
-      <form method="post" action="{% url 'environmental_audit:submit_ncr' pk=audit.id %}">
-        {% csrf_token %}
-        <button type="submit" class="primary">{% tr "SUBMIT NCR REPORT" %}</button>
-      </form>
+    {% if not is_site_engineer_readonly %}
+      <a href="{% url 'environmental_audit:ncr_pdf_preview' pk=audit.id %}" target="_blank" class="secondary">{% tr "Preview NCR PDF (F-HSE-0003)" %}</a>
+      {% if audit.is_editable_by_auditor %}
+        <form method="post" action="{% url 'environmental_audit:submit_ncr' pk=audit.id %}">
+          {% csrf_token %}
+          <button type="submit" class="primary">{% tr "SUBMIT NCR REPORT" %}</button>
+        </form>
+      {% endif %}
+      <a href="{% url 'environmental_audit:index' %}" class="secondary">← {% tr "Back" %}</a>
+    {% else %}
+      <a href="{% url 'workflows:action_list' %}" class="secondary">← {% tr "Back to My Assigned Actions" %}</a>
     {% endif %}
-    <a href="{% url 'environmental_audit:index' %}" class="secondary">← {% tr "Back" %}</a>
   </div>
 </div>
 
+{% if is_site_engineer_readonly %}
+<div class="callout info">
+  <strong>{% tr "READ-ONLY ASSIGNED FINDING CONTEXT" %}:</strong>
+  {% tr "You are viewing only the finding(s) and evidence photos linked to your assigned corrective action(s). Unrelated findings, PDFs, and review controls are hidden." %}
+</div>
+{% endif %}
+
 <!-- INSPECTION SUMMARY & NCR VERSIONS -->
-<div class="grid-2">
-  <div class="card">
+<div class="{% if is_site_engineer_readonly %}card{% else %}grid-2{% endif %}">
+  <div class="{% if not is_site_engineer_readonly %}card{% endif %}">
     <h3 style="margin-top:0;">{% tr "Inspection Details" %}</h3>
     <p class="small"><strong>{% tr "Date / Time" %}:</strong> {{ audit.inspection_date|date:"Y-m-d" }} {{ audit.inspection_time|time:"H:i"|default:"" }}</p>
     <p class="small"><strong>{% tr "Location / Area" %}:</strong> {{ audit.audit_location }}</p>
     <p class="small"><strong>{% tr "Contractor / Auditee" %}:</strong> {{ audit.auditee_contractor|default:"—" }} · <strong>{% tr "Department" %}:</strong> {{ audit.department|default:"—" }}</p>
     <p class="small"><strong>{% tr "Type" %}:</strong> {{ audit.get_inspection_type_display }}</p>
-    {% if audit.summary_notes %}<p class="small muted">{{ audit.summary_notes }}</p>{% endif %}
-    {% if audit.manager_decision_notes %}
+    {% if audit.summary_notes and not is_site_engineer_readonly %}<p class="small muted">{{ audit.summary_notes }}</p>{% endif %}
+    {% if audit.manager_decision_notes and not is_site_engineer_readonly %}
       <div class="callout warn" style="margin-top:10px;">
         <strong>{% tr "HSE Manager Notes" %}:</strong> {{ audit.manager_decision_notes }}
       </div>
     {% endif %}
   </div>
 
+  {% if not is_site_engineer_readonly %}
   <div class="card">
     <h3 style="margin-top:0;">{% tr "Official NCR PDF Versions (Form F-HSE-0003 Rev. 07)" %}</h3>
     {% for v in ncr_versions %}
@@ -63,6 +75,7 @@
     </form>
     {% endif %}
   </div>
+  {% endif %}
 </div>
 
 <!-- MANUAL NON-CONFORMANCE FINDINGS + EVIDENCE PHOTOS -->
@@ -103,7 +116,7 @@
             <img src="{% url 'environmental_audit:finding_photo' photo_id=ph.id %}" alt="{{ ph.caption|default:ph.original_filename }}">
           </a>
           <div class="small muted">{{ ph.caption|default:ph.original_filename|truncatechars:28 }}</div>
-          {% if audit.is_editable_by_auditor %}
+          {% if not is_site_engineer_readonly and audit.is_editable_by_auditor %}
           <form method="post" action="{% url 'environmental_audit:delete_finding_photo' photo_id=ph.id %}">
             {% csrf_token %}
             <button type="submit" class="quiet small" style="color:#b91c1c;">{% tr "Remove" %}</button>
@@ -114,6 +127,29 @@
         <p class="small muted">{% tr "No evidence photos attached yet." %}</p>
       {% endfor %}
     </div>
+
+    {% if not is_site_engineer_readonly %}
+    {% if audit.is_editable_by_auditor or request.user.is_hse_manager %}
+    <details style="margin-top:10px;">
+      <summary class="small" style="cursor:pointer;font-weight:600;">{% tr "Edit Finding Details" %}</summary>
+      <form method="post" action="{% url 'environmental_audit:edit_finding' pk=audit.id finding_id=f.id %}" style="margin-top:8px;">
+        {% csrf_token %}
+        <div class="grid-2">
+          <label class="form-field">{% tr "Finding Title" %}<input type="text" name="title" value="{{ f.title }}"></label>
+          <label class="form-field">{% tr "Exact Location" %}<input type="text" name="exact_location" value="{{ f.exact_location }}"></label>
+        </div>
+        <div class="grid-2">
+          <label class="form-field">{% tr "Applicable Requirement / Procedure" %}<input type="text" name="applicable_requirement" value="{{ f.applicable_requirement }}"></label>
+          <label class="form-field">{% tr "Target Completion Date" %}<input type="date" name="due_date" value="{{ f.due_date|date:'Y-m-d' }}"></label>
+        </div>
+        <label class="form-field">{% tr "Observed Condition" %}<textarea name="observed_condition" rows="2">{{ f.observed_condition }}</textarea></label>
+        <label class="form-field">{% tr "Non-Conformity Description (Required)" %}<textarea name="description" rows="2" required>{{ f.description }}</textarea></label>
+        <label class="form-field">{% tr "Required Corrective Action" %}<textarea name="required_corrective_action" rows="2">{{ f.required_corrective_action }}</textarea></label>
+        <label class="form-field">{% tr "Immediate Action Taken" %}<textarea name="immediate_action_taken" rows="2">{{ f.immediate_action_taken }}</textarea></label>
+        <button type="submit" class="secondary">{% tr "Save Finding Updates" %}</button>
+      </form>
+    </details>
+    {% endif %}
 
     {% if audit.is_editable_by_auditor or request.user.is_hse_manager %}
     <form method="post" action="{% url 'environmental_audit:upload_finding_photos' pk=audit.id finding_id=f.id %}" enctype="multipart/form-data" class="ncr-upload-form" style="margin-top:10px;">
@@ -133,11 +169,13 @@
       <progress class="ncr-upload-progress" value="0" max="100" hidden></progress>
     </form>
     {% endif %}
+    {% endif %}
   </div>
   {% empty %}
   <p class="small muted">{% tr "No findings logged yet. Use the + ADD NEW FINDING form below to capture photos and document non-conformities manually." %}</p>
   {% endfor %}
 
+  {% if not is_site_engineer_readonly %}
   {% if audit.is_editable_by_auditor or request.user.is_hse_manager %}
   <hr style="border:0;border-top:1px solid var(--line);margin:16px 0;">
   <h3>{% tr "+ ADD NEW FINDING" %}</h3>
@@ -217,8 +255,10 @@
     </div>
   </form>
   {% endif %}
+  {% endif %}
 </div>
 
+{% if not is_site_engineer_readonly %}
 {% if item_rows %}
 <div class="card">
   <h3>{% tr "Environmental Checklist Items" %}</h3>
@@ -252,7 +292,16 @@
   {% if request.user.is_hse_manager %}
   <div class="card">
     <h3 style="margin-top:0;">{% tr "HSE Manager Review & Verification" %}</h3>
-    <p class="small muted">{% tr "Final verification and closure require authorized HSE Manager approval. Action owners cannot self-close." %}</p>
+    <p class="small muted">{% tr "Final verification and closure require authorized HSE Manager approval and all linked RACI corrective actions to be verified closed. Action owners cannot self-close." %}</p>
+    {% if closure_blockers %}
+      <div class="callout warn" style="margin-bottom:10px;">
+        <strong>{% tr "Closure blocked until linked actions are verified closed" %}:</strong>
+        <ul class="small" style="margin:6px 0 0 18px;">
+          {% for err in closure_blockers %}<li>{{ err }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+    {% if manager_review_choices %}
     <form method="post" action="{% url 'environmental_audit:manager_review_action' pk=audit.id %}">
       {% csrf_token %}
       <label class="form-field">{% tr "Decision" %}
@@ -263,6 +312,9 @@
       <label class="form-field">{% tr "Review Comments / Reason" %}<textarea name="notes" rows="2"></textarea></label>
       <button type="submit" class="primary">{% tr "Apply Manager Decision" %}</button>
     </form>
+    {% else %}
+      <p class="small muted">{% tr "No manager review decisions are available for the current NCR status." %}</p>
+    {% endif %}
   </div>
   {% endif %}
 
@@ -280,4 +332,5 @@
 </div>
 
 {% include "notifications/partials/email_history_card.html" %}
+{% endif %}
 {% endblock %}

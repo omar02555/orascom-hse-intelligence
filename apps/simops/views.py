@@ -12,7 +12,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
 from apps.accounts.models import CustomUser
-from apps.accounts.permissions import hse_staff_required, manager_required
+from apps.accounts.permissions import authenticated_usable_required, hse_staff_required, manager_required
 from apps.audit.services import log_audit_event
 from apps.company_procedures.models import CompanyProcedure
 from apps.hazid.models import HazidStudy
@@ -34,6 +34,7 @@ from apps.workflows.services import (
     create_corrective_action,
     record_timeline_event,
     save_workflow_attachment,
+    user_has_assigned_simops_action,
 )
 
 from .models import SimopsActivity, SimopsInterfaceConflict, SimopsRecord
@@ -294,7 +295,7 @@ def simops_create_or_edit_view(request, pk=None):
     )
 
 
-@hse_staff_required
+@authenticated_usable_required
 def simops_detail_view(request, pk):
     from apps.ptw.models import PermitToWork
 
@@ -302,12 +303,24 @@ def simops_detail_view(request, pk):
         SimopsRecord.objects.select_related("coordinator", "hse_reviewer", "approved_by"),
         pk=pk,
     )
+    is_site_readonly = bool(request.user.is_site_engineer)
+    if is_site_readonly and not user_has_assigned_simops_action(request.user, record.id):
+        return HttpResponseForbidden(
+            "Access denied: you are not assigned to any corrective action linked to this SIMOPS record."
+        )
+    if not request.user.is_hse_staff and not is_site_readonly:
+        return HttpResponseForbidden("Access denied.")
+
     activities = record.activities.all()
     conflicts = record.conflicts.select_related("activity_a", "activity_b").all()
-    related_permits = PermitToWork.objects.filter(related_simops=record)
+    related_permits = (
+        PermitToWork.objects.none()
+        if is_site_readonly
+        else PermitToWork.objects.filter(related_simops=record)
+    )
 
     # Single source of truth: central RACI CorrectiveActionItem records linked to this SIMOPS record
-    linked_actions = list(
+    linked_actions_qs = (
         CorrectiveActionItem.objects.filter(
             Q(simops_record=record)
             | Q(source_module=WorkflowModule.SIMOPS, source_record_id=str(record.id))
@@ -317,6 +330,9 @@ def simops_detail_view(request, pk):
         .distinct()
         .order_by("-created_at")
     )
+    if is_site_readonly:
+        linked_actions_qs = linked_actions_qs.filter(participants__user=request.user)
+    linked_actions = list(linked_actions_qs)
 
     comments = WorkflowComment.objects.filter(
         module=WorkflowModule.SIMOPS, record_id=str(record.id)
@@ -327,11 +343,19 @@ def simops_detail_view(request, pk):
     timeline = WorkflowTimelineEvent.objects.filter(
         module=WorkflowModule.SIMOPS, record_id=str(record.id)
     ).select_related("actor")[:50]
-    next_statuses = [
-        (s, dict(SimopsRecord.Status.choices)[s])
-        for s in sorted(ALLOWED_TRANSITIONS.get(record.status, set()))
-    ]
-    users = CustomUser.objects.filter(account_status=CustomUser.AccountStatus.ACTIVE, is_active=True).order_by("full_name")
+    next_statuses = (
+        []
+        if is_site_readonly
+        else [
+            (s, dict(SimopsRecord.Status.choices)[s])
+            for s in sorted(ALLOWED_TRANSITIONS.get(record.status, set()))
+        ]
+    )
+    users = (
+        CustomUser.objects.none()
+        if is_site_readonly
+        else CustomUser.objects.filter(account_status=CustomUser.AccountStatus.ACTIVE, is_active=True).order_by("full_name")
+    )
 
     contextual_email_logs = (
         get_contextual_email_history(
@@ -357,6 +381,8 @@ def simops_detail_view(request, pk):
             "timeline": timeline,
             "next_statuses": next_statuses,
             "users": users,
+            "can_edit_simops": not is_site_readonly,
+            "is_site_engineer_readonly": is_site_readonly,
             "overlap_dimensions": SimopsInterfaceConflict.OverlapDimension.choices,
             "conflict_statuses": SimopsInterfaceConflict.ReviewStatus.choices,
             "action_priorities": CorrectiveActionItem.Priority.choices,

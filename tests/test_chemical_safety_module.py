@@ -74,3 +74,30 @@ def test_chemical_safety_sds_proxy_and_compatibility_guardrail(client):
     assert chem_a.status == ChemicalRecord.Status.APPROVED_FOR_USE
     assert client.get(reverse("chemical_safety:export_excel")).status_code == 200
     assert client.get(reverse("chemical_safety:export_pdf")).content.startswith(b"%PDF")
+
+
+def test_import_coshh_sds_command_idempotency_and_preserves_approval(tmp_path):
+    from django.core.management import call_command
+
+    mgr = CustomUser.objects.create_manager("mgr-coshh@test.local", "COSHH Mgr", "StrongPass!12345")
+    # Create a tiny dummy PDF for Acetylene only to test attachment + deduplication
+    (tmp_path / "F-HSE-053_Acetylene.pdf").write_bytes(b"%PDF-1.4\n%coshh acetylene test")
+
+    call_command("import_coshh_sds", pdf_dir=str(tmp_path))
+    assert ChemicalRecord.objects.count() == 20
+    acetylene = ChemicalRecord.objects.get(chemical_name="Acetylene")
+    assert acetylene.status == ChemicalRecord.Status.HSE_REVIEW
+    assert acetylene.chemical_identifier == "F-HSE-053 Rev. 05"
+    assert acetylene.sds_documents.count() == 1
+    assert acetylene.sds_documents.first().review_status == SafetyDataSheet.ReviewStatus.PENDING_REVIEW
+
+    # Manager approves Acetylene; re-running import must NOT overwrite status or duplicate SDS
+    acetylene.status = ChemicalRecord.Status.APPROVED_FOR_USE
+    acetylene.approved_by = mgr
+    acetylene.save(update_fields=["status", "approved_by"])
+
+    call_command("import_coshh_sds", pdf_dir=str(tmp_path))
+    acetylene.refresh_from_db()
+    assert ChemicalRecord.objects.count() == 20
+    assert acetylene.status == ChemicalRecord.Status.APPROVED_FOR_USE
+    assert acetylene.sds_documents.count() == 1

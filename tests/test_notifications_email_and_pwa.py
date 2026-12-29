@@ -18,32 +18,33 @@ from apps.notifications.services import enqueue_email_notification, notify_user
 pytestmark = pytest.mark.django_db
 
 
-def test_email_tracking_idempotency_and_honest_sent_status(client):
+def test_email_tracking_idempotency_and_honest_sent_status(client, django_capture_on_commit_callbacks):
     mgr = CustomUser.objects.create_manager("mgr-ntf@test.local", "Ntf Manager", "StrongPass!12345")
     eng = CustomUser.objects.create_user(
         "eng-ntf@test.local", "Ntf Eng", "StrongPass!12345", must_change_password=False
     )
     mail.outbox.clear()
 
-    notify_user(
-        recipient=eng,
-        sender=mgr,
-        title="Action Due Soon",
-        message="Please review CAPA item.",
-        event_type=NotificationEventType.ACTION_DUE_REMINDER,
-        link_url="/workflows/actions/",
-        dedupe_key="idem-test-1",
-    )
-    # Duplicate dedupe_key does not resend
-    notify_user(
-        recipient=eng,
-        sender=mgr,
-        title="Action Due Soon",
-        message="Please review CAPA item.",
-        event_type=NotificationEventType.ACTION_DUE_REMINDER,
-        link_url="/workflows/actions/",
-        dedupe_key="idem-test-1",
-    )
+    with django_capture_on_commit_callbacks(execute=True):
+        notify_user(
+            recipient=eng,
+            sender=mgr,
+            title="Action Due Soon",
+            message="Please review CAPA item.",
+            event_type=NotificationEventType.ACTION_DUE_REMINDER,
+            link_url="/workflows/actions/",
+            dedupe_key="idem-test-1",
+        )
+        # Duplicate dedupe_key does not resend
+        notify_user(
+            recipient=eng,
+            sender=mgr,
+            title="Action Due Soon",
+            message="Please review CAPA item.",
+            event_type=NotificationEventType.ACTION_DUE_REMINDER,
+            link_url="/workflows/actions/",
+            dedupe_key="idem-test-1",
+        )
     assert Notification.objects.filter(recipient=eng).count() == 1
     assert len(mail.outbox) == 1
 
@@ -76,14 +77,15 @@ def test_email_tracking_idempotency_and_honest_sent_status(client):
     assert b"Email Delivery Log" not in resp.content
 
 
-def test_email_delivery_webhook_hmac_verification(client):
-    log = enqueue_email_notification(
-        recipient_email="wh@test.local",
-        subject="Webhook Test",
-        title="Webhook Test",
-        message="Body",
-        idempotency_key="wh-idem-1",
-    )
+def test_email_delivery_webhook_hmac_verification(client, django_capture_on_commit_callbacks):
+    with django_capture_on_commit_callbacks(execute=True):
+        log = enqueue_email_notification(
+            recipient_email="wh@test.local",
+            subject="Webhook Test",
+            title="Webhook Test",
+            message="Body",
+            idempotency_key="wh-idem-1",
+        )
     payload = json.dumps({"event": "delivered", "email_reference": log.email_reference}).encode()
 
     # Unconfigured secret returns 503
@@ -141,3 +143,88 @@ def test_pwa_endpoints_csp_and_arabic_rtl_sidebar(client):
     assert "SIMOPS" in body
     assert "PTW" in body
     assert "السلامة الكيميائية" in body
+
+
+@pytest.mark.django_db(transaction=True)
+def test_email_dispatch_waits_for_commit_and_skips_rollback(monkeypatch):
+    from django.db import transaction
+
+    from apps.notifications import tasks as notif_tasks
+
+    dispatched: list[str] = []
+    monkeypatch.setattr(notif_tasks.send_email_notification_task, "delay", lambda lid: dispatched.append(lid))
+    mail.outbox.clear()
+
+    # 1. Inside an open transaction, task MUST NOT dispatch before commit.
+    with transaction.atomic():
+        log_ok = enqueue_email_notification(
+            recipient_email="commit-ok@test.local",
+            subject="Commit Check",
+            title="Commit Check",
+            message="Wait until commit",
+            idempotency_key="commit-ok-1",
+        )
+        assert log_ok.status == EmailNotificationLog.Status.QUEUED
+        assert dispatched == []
+
+    # After commit succeeds, task is dispatched exactly once.
+    assert dispatched == [str(log_ok.id)]
+
+    # 2. Rolled-back transaction MUST NOT dispatch any email task.
+    dispatched.clear()
+    with pytest.raises(RuntimeError, match="Simulated rollback"):
+        with transaction.atomic():
+            enqueue_email_notification(
+                recipient_email="rollback@test.local",
+                subject="Rollback Check",
+                title="Rollback Check",
+                message="Should never send",
+                idempotency_key="rollback-1",
+            )
+            raise RuntimeError("Simulated rollback")
+
+    assert dispatched == []
+    assert EmailNotificationLog.objects.filter(idempotency_key="rollback-1").exists() is False
+    assert mail.outbox == []
+
+    # 3. Duplicate idempotency key does not create duplicate logs or dispatches.
+    dispatched.clear()
+    with transaction.atomic():
+        first = enqueue_email_notification(
+            recipient_email="dup@test.local",
+            subject="Dup Check",
+            title="Dup Check",
+            message="Body",
+            idempotency_key="dup-commit-1",
+        )
+        second = enqueue_email_notification(
+            recipient_email="dup@test.local",
+            subject="Dup Check",
+            title="Dup Check",
+            message="Body",
+            idempotency_key="dup-commit-1",
+        )
+    assert first.id == second.id
+    assert dispatched == [str(first.id)]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_email_dispatch_failure_records_honest_failed_status(monkeypatch):
+    from apps.notifications import tasks as notif_tasks
+
+    def _boom(_log_id):
+        raise RuntimeError("Broker down")
+
+    monkeypatch.setattr(notif_tasks.send_email_notification_task, "delay", _boom)
+
+    log = enqueue_email_notification(
+        recipient_email="fail@test.local",
+        subject="Failure Check",
+        title="Failure Check",
+        message="Body",
+        idempotency_key="dispatch-fail-1",
+    )
+    log.refresh_from_db()
+    assert log.status == EmailNotificationLog.Status.FAILED
+    assert "Broker down" in log.failure_reason
+

@@ -118,12 +118,14 @@ def test_ensure_prod_bootstrap_is_idempotent(monkeypatch, strong_password):
     monkeypatch.setenv("HSE_BOOTSTRAP_ENGINEER_EMAIL", "eng.cloud@orascom.local")
     monkeypatch.setenv("HSE_BOOTSTRAP_ENGINEER_PASSWORD", strong_password)
     monkeypatch.setenv("HSE_BOOTSTRAP_ENGINEER_NAME", "Cloud HSE Engineer")
+    monkeypatch.setenv("HSE_BOOTSTRAP_TEAM_PASSWORD", strong_password)
 
     call_command("ensure_prod_bootstrap")
     call_command("ensure_prod_bootstrap")  # idempotent second call
 
     assert CustomUser.objects.filter(email="mgr.cloud@orascom.local", role=CustomUser.Role.HSE_MANAGER).count() == 1
-    assert CustomUser.objects.filter(email="eng.cloud@orascom.local", role=CustomUser.Role.HSE_ENGINEER).count() == 1
+    assert CustomUser.objects.filter(email="eng.cloud@orascom.local").exists() is False
+    assert CustomUser.objects.exclude(role=CustomUser.Role.HSE_MANAGER).count() == 0
 
 
 def test_no_hardcoded_credentials_or_api_keys_in_repo():

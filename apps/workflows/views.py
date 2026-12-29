@@ -183,6 +183,9 @@ def action_detail_view(request, pk):
         if request.user.is_hse_manager
         else []
     )
+    linked_env_findings = list(
+        action.env_findings.select_related("audit").prefetch_related("photos")
+    )
     return render(
         request,
         "workflows/action_detail.html",
@@ -197,6 +200,7 @@ def action_detail_view(request, pk):
             "raci_roles": RaciRole.choices,
             "contextual_email_logs": contextual_email_logs,
             "webhook_configured": bool((settings.EMAIL_WEBHOOK_SECRET or "").strip()),
+            "linked_env_findings": linked_env_findings,
         },
     )
 

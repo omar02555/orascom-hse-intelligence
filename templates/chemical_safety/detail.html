@@ -26,7 +26,12 @@
     <p class="small"><strong>{% tr "State" %}:</strong> {{ record.get_physical_state_display }} · <strong>{% tr "Quantity" %}:</strong> {{ record.quantity|default:"—" }} {{ record.unit }}</p>
     <p class="small"><strong>{% tr "Storage" %}:</strong> {{ record.storage_location|default:"—" }} ({{ record.department_area|default:"—" }})</p>
     <p class="small"><strong>{% tr "GHS Classification" %}:</strong> {{ record.ghs_classification|default:"Pending verified SDS review" }}</p>
+    {% if record.ghs_pictograms %}<p class="small"><strong>{% tr "GHS Pictograms" %}:</strong> {{ record.ghs_pictograms }}</p>{% endif %}
     <p class="small"><strong>{% tr "Hazard Statements" %}:</strong> {{ record.hazard_statements|default:"—" }}</p>
+    {% if record.exposure_routes %}<p class="small"><strong>{% tr "Exposure Routes" %}:</strong> {{ record.exposure_routes }}</p>{% endif %}
+    {% if record.precautionary_statements %}<p class="small"><strong>{% tr "Precautionary Statements" %}:</strong> {{ record.precautionary_statements|linebreaksbr }}</p>{% endif %}
+    {% if record.storage_conditions %}<p class="small"><strong>{% tr "Storage Conditions" %}:</strong> {{ record.storage_conditions|linebreaksbr }}</p>{% endif %}
+    {% if record.control_measures %}<p class="small"><strong>{% tr "Control Measures" %}:</strong> {{ record.control_measures|linebreaksbr }}</p>{% endif %}
     <p class="small"><strong>{% tr "Required PPE" %}:</strong> {{ record.required_ppe|default:"—" }}</p>
     <p class="small"><strong>{% tr "Emergency Response" %}:</strong> {{ record.emergency_response|default:"—" }}</p>
     {% if next_statuses %}

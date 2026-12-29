@@ -16,6 +16,9 @@
     {% if action.simops_record %}
       <p class="small"><strong>{% tr "Linked SIMOPS Record" %}:</strong> <a href="{% url 'simops:detail' pk=action.simops_record.id %}">{{ action.simops_record.reference_number }} — {{ action.simops_record.title }}</a>{% if action.simops_activity %} · Activity: {{ action.simops_activity.activity_title }}{% endif %}</p>
     {% endif %}
+    {% for ef in linked_env_findings %}
+      <p class="small"><strong>{% tr "Linked Environmental NCR Finding" %}:</strong> <a href="{% url 'environmental_audit:detail' pk=ef.audit_id %}">{{ ef.audit.ncr_reference|default:ef.audit.reference_number }} — {{ ef.reference_number }}{% if ef.title %}: {{ ef.title }}{% endif %}</a></p>
+    {% endfor %}
   </div>
   <a href="{% url 'workflows:action_list' %}" class="secondary">← {% tr "Back to Actions" %}</a>
 </div>

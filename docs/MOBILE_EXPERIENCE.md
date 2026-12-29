@@ -28,7 +28,7 @@ Capture screenshots from a seeded local instance using non-production data and m
 8. `/environmental-audit/` — Environmental Audit Checklist Dashboard
 9. `/chemical-safety/` — Chemical Safety Inventory & SDS Status
 10. `/workflows/actions/` — Shared Corrective Actions (RACI) & Action Plan Distribution
-11. `/notifications/email-log/` — Honest Email Delivery Tracking Log (Manager-only)
+11. `/notifications/` — Notification Center & Contextual Email History (Manager-only email history section; standalone email-log page retired)
 
 ## Project Presentation Team Credits
 > Note: These credits are documentation metadata only. No user accounts or permissions are automatically created for these names.

@@ -10,16 +10,24 @@
     <p class="muted">{{ record.site_station }} · {{ record.work_area }} · <span class="badge {% if record.status == 'ACTIVE' or record.status == 'APPROVED' %}badge-active{% elif record.status == 'SUSPENDED' or record.status == 'REJECTED' %}badge-suspended{% else %}badge-pending{% endif %}">{{ record.get_status_display }}</span></p>
   </div>
   <div class="actions-row">
-    <a href="{% url 'simops:edit' pk=record.id %}" class="secondary">{% tr "Edit" %}</a>
-    <form method="post" action="{% url 'simops:detect_conflicts' pk=record.id %}">
-      {% csrf_token %}
-      <button type="submit" class="secondary">{% tr "Run Overlap Check" %}</button>
-    </form>
-    <a href="{% url 'simops:index' %}" class="secondary">← {% tr "Back to SIMOPS" %}</a>
+    {% if can_edit_simops %}
+      <a href="{% url 'simops:edit' pk=record.id %}" class="secondary">{% tr "Edit" %}</a>
+      <form method="post" action="{% url 'simops:detect_conflicts' pk=record.id %}">
+        {% csrf_token %}
+        <button type="submit" class="secondary">{% tr "Run Overlap Check" %}</button>
+      </form>
+      <a href="{% url 'simops:index' %}" class="secondary">← {% tr "Back to SIMOPS" %}</a>
+    {% else %}
+      <a href="{% url 'workflows:action_list' %}" class="secondary">← {% tr "Back to My Assigned Actions" %}</a>
+    {% endif %}
   </div>
 </div>
 
+{% if is_site_engineer_readonly %}
+<div class="callout info"><strong>{% tr "READ-ONLY ASSIGNED CONTEXT" %}:</strong> {% tr "You are viewing this SIMOPS record strictly as read-only context for your assigned corrective action(s). Updates and evidence uploads must be submitted from the assigned action page." %}</div>
+{% else %}
 <div class="callout info">{{ advisory_note }}</div>
+{% endif %}
 
 <div class="grid-2">
   <div class="card">
@@ -31,7 +39,7 @@
     {% if record.approved_by %}<p class="small"><strong>{% tr "Approved By" %}:</strong> {{ record.approved_by.full_name }} ({{ record.approved_at|date:"Y-m-d H:i" }})</p>{% endif %}
     <p class="small">{{ record.description|linebreaksbr }}</p>
 
-    {% if next_statuses %}
+    {% if can_edit_simops and next_statuses %}
     <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
     <form method="post" action="{% url 'simops:transition' pk=record.id %}">
       {% csrf_token %}
@@ -48,6 +56,7 @@
     {% endif %}
   </div>
 
+  {% if can_edit_simops %}
   <div class="card">
     <h3>{% tr "Linked PTW Permits" %}</h3>
     <div class="table-wrap">
@@ -67,6 +76,19 @@
       </table>
     </div>
   </div>
+  {% else %}
+  <div class="card">
+    <h3>{% tr "My Assigned SIMOPS Action(s)" %}</h3>
+    {% for a in linked_actions %}
+      <p class="small">
+        <a href="{% url 'workflows:action_detail' pk=a.id %}"><strong>{{ a.reference_number }} — {{ a.title }}</strong></a>
+        <br><span class="muted">{{ a.get_status_display }}{% if a.due_date %} · Due: {{ a.due_date|date:"Y-m-d" }}{% endif %}</span>
+      </p>
+    {% empty %}
+      <p class="small muted">{% tr "No actions assigned." %}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
 </div>
 
 <div class="card">
@@ -89,6 +111,7 @@
       </tbody>
     </table>
   </div>
+  {% if can_edit_simops %}
   <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
   <h4>{% tr "Add Concurrent Activity" %}</h4>
   <form method="post" action="{% url 'simops:add_activity' pk=record.id %}">
@@ -113,19 +136,21 @@
     </div>
     <button type="submit" class="secondary">{% tr "Add Activity" %}</button>
   </form>
+  {% endif %}
 </div>
 
 <div class="card">
   <h3>{% tr "Interface & Conflict Assessment" %}</h3>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>{% tr "Dimension" %}</th><th>{% tr "Interaction" %}</th><th>{% tr "Status" %}</th><th>{% tr "Update" %}</th></tr></thead>
+      <thead><tr><th>{% tr "Dimension" %}</th><th>{% tr "Interaction" %}</th><th>{% tr "Status" %}</th>{% if can_edit_simops %}<th>{% tr "Update" %}</th>{% endif %}</tr></thead>
       <tbody>
         {% for c in conflicts %}
         <tr>
           <td><span class="badge badge-pending">{{ c.get_overlap_dimension_display }}</span></td>
           <td class="small">{{ c.potential_interaction }}<br><span class="muted">{{ c.coordination_requirements }}</span></td>
           <td><span class="badge {% if c.review_status == 'RESOLVED' or c.review_status == 'COORDINATED' %}badge-active{% elif c.review_status == 'ESCALATED' %}badge-suspended{% else %}badge-pending{% endif %}">{{ c.get_review_status_display }}</span></td>
+          {% if can_edit_simops %}
           <td>
             <form method="post" action="{% url 'simops:conflict_status' pk=record.id conflict_id=c.id %}" class="actions-row">
               {% csrf_token %}
@@ -135,9 +160,10 @@
               <button type="submit" class="secondary" style="padding:5px 10px;font-size:12px;">{% tr "Save" %}</button>
             </form>
           </td>
+          {% endif %}
         </tr>
         {% empty %}
-        <tr><td colspan="4" class="muted">{% tr "No interface conflicts recorded. Run Overlap Check after adding activities." %}</td></tr>
+        <tr><td colspan="{% if can_edit_simops %}4{% else %}3{% endif %}" class="muted">{% tr "No interface conflicts recorded. Run Overlap Check after adding activities." %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -152,11 +178,13 @@
     {% empty %}
       <p class="small muted">{% tr "No comments yet." %}</p>
     {% endfor %}
+    {% if can_edit_simops %}
     <form method="post" action="{% url 'simops:comment' pk=record.id %}">
       {% csrf_token %}
       <label class="form-field">{% tr "Add Comment" %}<textarea name="body" rows="2" required></textarea></label>
       <button type="submit" class="secondary">{% tr "Post Comment" %}</button>
     </form>
+    {% endif %}
   </div>
   <div class="card">
     <h3>{% tr "Private Attachments" %}</h3>
@@ -165,11 +193,13 @@
     {% empty %}
       <p class="small muted">{% tr "No attachments yet." %}</p>
     {% endfor %}
+    {% if can_edit_simops %}
     <form method="post" action="{% url 'simops:attachment' pk=record.id %}" enctype="multipart/form-data">
       {% csrf_token %}
       <label class="form-field">{% tr "File" %}<input type="file" name="file" required></label>
       <button type="submit" class="secondary">{% tr "Upload" %}</button>
     </form>
+    {% endif %}
   </div>
 </div>
 
@@ -179,7 +209,7 @@
       <p class="eyebrow" style="margin:0;">{% tr "SINGLE SOURCE OF TRUTH — CENTRAL RACI REGISTER" %}</p>
       <h3 style="margin:2px 0 0;">{% tr "SIMOPS ACTION TRACKING" %}</h3>
     </div>
-    <a href="{% url 'workflows:action_list' %}?module=SIMOPS" class="secondary">{% tr "Open Central RACI Register" %}</a>
+    <a href="{% url 'workflows:action_list' %}{% if can_edit_simops %}?module=SIMOPS{% endif %}" class="secondary">{% if can_edit_simops %}{% tr "Open Central RACI Register" %}{% else %}{% tr "My Assigned Actions" %}{% endif %}</a>
   </div>
   <p class="small muted" style="margin-top:0;">
     {% tr "All updates performed here update the same central RACI Corrective Action record directly. Actions marked completed by a responsible person remain distinct from HSE-verified closure." %}
@@ -195,7 +225,7 @@
           <th>{% tr "Priority" %}</th>
           <th>{% tr "Due Date" %}</th>
           <th>{% tr "Status / Verification" %}</th>
-          <th>{% tr "Quick Update" %}</th>
+          {% if can_edit_simops %}<th>{% tr "Quick Update" %}</th>{% endif %}
         </tr>
       </thead>
       <tbody>
@@ -222,6 +252,7 @@
               <span class="badge badge-pending">{{ a.get_status_display }}</span>
             {% endif %}
           </td>
+          {% if can_edit_simops %}
           <td>
             <form method="post" action="{% url 'workflows:action_status' pk=a.id %}" class="actions-row">
               {% csrf_token %}
@@ -234,14 +265,16 @@
               <button type="submit" class="secondary" style="padding:5px 10px;font-size:12px;">{% tr "Save" %}</button>
             </form>
           </td>
+          {% endif %}
         </tr>
         {% empty %}
-        <tr><td colspan="8" class="muted">{% tr "No corrective actions linked to this SIMOPS record yet." %}</td></tr>
+        <tr><td colspan="{% if can_edit_simops %}8{% else %}7{% endif %}" class="muted">{% tr "No corrective actions linked to this SIMOPS record yet." %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 
+  {% if can_edit_simops %}
   <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
   <h4>{% tr "Create / Link New SIMOPS Corrective Action (Central RACI)" %}</h4>
   <form method="post" action="{% url 'simops:create_action' pk=record.id %}">
@@ -278,6 +311,7 @@
     </div>
     <button type="submit" class="primary">{% tr "+ Create Linked SIMOPS Action" %}</button>
   </form>
+  {% endif %}
 </div>
 
 <div class="card">
